@@ -2,9 +2,17 @@
 
 All notable changes to OBCR. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 1.0.0-beta.7 — 2026-11-28 (pre-release)
 
-Fixes and additions for issues #18–#23. The findings: [docs/ISSUES_M21.md](docs/ISSUES_M21.md).
+The seventh beta: fixes and additions for issues #18–#23, including a separate quicksave with a quickload key. The findings: [docs/ISSUES_M21.md](docs/ISSUES_M21.md).
+
+### Installers
+
+- **Windows** (Windows 10 or 11): `OBCR-Setup-1.0.0-beta.7-windows-x64.exe`. **Linux** (x86-64, glibc 2.35 or newer, such as Ubuntu 22.04+): `OBCR-Setup-1.0.0-beta.7-linux-x86_64` (make it executable and run it).
+- Running Setup over an earlier beta updates the installation; settings, saved games and high scores are kept.
+- Built by GitHub Actions from the tagged source. `SHA256SUMS.txt` lists the files' checksums. They are not code-signed: Windows SmartScreen warns on first run (*More info* > *Run anyway*).
+
+### Changes
 
 - **SENSOR: DEAD** (#21): enemies killed by fire now count as dead. Fire kills without lowering an enemy's health, which the option used to tell the dead from the living.
 - **K-004 SEE THROUGH OPEN DOOR WALLS** (#22) now lets flames, grenades and enemy projectiles through as well, not just shots and sight.
@@ -12,6 +20,12 @@ Fixes and additions for issues #18–#23. The findings: [docs/ISSUES_M21.md](doc
 - **SENSOR: ASLEEP** (#20), a new option: SHOWN draws every enemy in the map window. The original drops sleeping enemies in an area you just stepped out of, such as the ceiling-lamp cells of some corridors.
 - **QUICK SAVE** (#23), a new option: OWN SLOT makes F9 save to a quicksave of its own, separate from the ten slots and listed in LOAD GAME. LAST SLOT, the default, is the original's F9. A new **QUICK LOAD** key (F7, rebindable) loads what F9 saved.
 - The knowledge base now answers what turning the lights off does (#18): it only darkens the palette.
+
+### Known limitations
+
+- Behaviour follows the disassembly of the original; it has not yet been checked frame by frame against the original running in DOSBox-X.
+- Saved games are tied to the release they were made with: floppy saves do not load with CD files, and the other way round.
+- Multiplayer has been tested on one machine (several game processes), not yet across a real network.
 
 ## 1.0.0-beta.6 — 2026-11-20 (pre-release)
 
