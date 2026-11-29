@@ -377,6 +377,8 @@ The load/save list (items at 3A7E:0000, 46-byte records, item info DS:0x3D6 with
 
 `CheckKeys` calls `QuickSave` when F9 is pressed and **game type ≤ 4** (so also in Network games, where the SAVE item itself is inactive). `QuickSave` (1618:1210): `quicksaveslot == −1` → `NO CURRENT SAVE`; outside 0–9 → `UNABLE TO SAVE`; `creat` fails → `CANT SAVE %s`; otherwise `SAVED %s` (shown before writing) and `SaveTheGame`. `quicksaveslot` is written only by the save menu and is **never reset** by new game, load or floor change, so F9 keeps overwriting the same file across floors (the README's "save on the current floor first" is advice, not a rule).
 
+**OBCR's addition, not the original's** (GitHub issue #23): OPTIONS > QUICK SAVE OWN SLOT makes F9 write a separate `quicksave.obcr`, outside the ten slots. A QUICK LOAD key (F7 by default) loads whatever F9 writes. The default, LAST SLOT, is the original's behaviour above, and the original has no quickload.
+
 ### 9.3 AutoSave — CONFIRMED
 
 - Written by `AutoSave()` = `CP_SaveGame(9)`: at every floor change in single player (§5.3, before `mapon` increments) and by `Quit` on a fatal error while in game.
