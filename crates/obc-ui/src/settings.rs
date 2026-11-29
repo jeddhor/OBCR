@@ -145,6 +145,11 @@ pub struct VideoSettings {
     /// (the same dot as the living), "dimmed", "grey" or "hidden". Drawing
     /// only; Classic and Enhanced alike.
     pub sensor_dead: String,
+    /// Which enemies the heat sensor map shows (issue #20): "original" (only
+    /// those that ran this frame, so dormant enemies in an area the player
+    /// stepped out of vanish, quirk K-006) or "shown" (every enemy in the
+    /// map's window). Drawing only; Classic and Enhanced alike.
+    pub sensor_asleep: String,
     pub window_width: u32,
     pub window_height: u32,
 }
@@ -201,6 +206,7 @@ impl Default for VideoSettings {
             xbrz_hud: false,
             smooth_floors: true,
             sensor_dead: "original".into(),
+            sensor_asleep: "original".into(),
             window_width: 1280,
             window_height: 720,
         }

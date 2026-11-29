@@ -61,6 +61,7 @@ Some options apply only in **Enhanced** mode. **Classic** always shows the origi
 | Option | Values | What it does |
 |---|---|---|
 | **SENSOR: DEAD** | **ORIGINAL**, DIMMED, GREY, HIDDEN | How the heat sensor map (Tab, once you have the sensor) shows killed enemies. The original draws them as the same red dot as the living. DIMMED draws them dark red, GREY grey, HIDDEN not at all. A tile with a living enemy, or anything else moving, keeps its normal dot. Only the map's drawing changes, in Classic and Enhanced alike. |
+| **SENSOR: ASLEEP** | **ORIGINAL**, SHOWN | Which enemies the heat sensor map shows. The original draws only the enemies the game processed that frame. When you step onto a floor cell of another area (the ceiling-lamp cells in some corridors are one), enemies still asleep in the area you left stop being processed, so their dots vanish until you step back (quirk K-006 in [re/DELTA_SPEC.md](re/DELTA_SPEC.md)). SHOWN draws every enemy in the map's window wherever you stand. Only the map's drawing changes; the enemies themselves behave as in the original. |
 
 ### Controls
 
@@ -227,6 +228,7 @@ xbrz_menus = true
 xbrz_hud = false
 smooth_floors = true     # FLOORS
 sensor_dead = "original" # SENSOR: DEAD: "original", "dimmed", "grey", "hidden"
+sensor_asleep = "original" # SENSOR: ASLEEP: "original", "shown"
 window_width = 1280      # remembered window size
 window_height = 720
 
