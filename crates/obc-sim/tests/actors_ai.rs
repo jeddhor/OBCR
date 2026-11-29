@@ -614,3 +614,43 @@ fn blasts_spare_exits_and_doors() {
     }
     assert!(w.actorat(20, 20).is_empty(), "no invisible barrier");
 }
+
+/// Issue #19 (quirk K-006): the swamp creature's speed. `FirstSighting`
+/// multiplies it by 3 (1e43:1fd1-1fe4), and `T_SwampChase`'s submerge sets
+/// it to 0x600 (2390:1b31), so the sighting after a submerge gives 0x1200;
+/// the emerged chase states move it at that speed (running away within 4
+/// tiles) until an attack roll sets 0x100. The original's behaviour.
+#[test]
+fn the_swamp_creature_moves_fast_after_resurfacing_as_in_the_original() {
+    let mut w = world_or_skip!();
+    put_player(&mut w, 10, 14, 90);
+    actors::spawn_special(&mut w, class::SWAMP, 10, 10);
+    let s = last(&w);
+    assert_eq!(w.obj(s).speed, 0x100, "spawned submerged at 0x100");
+    actors::first_sighting(&mut w, s);
+    assert_eq!((w.obj(s).state, w.obj(s).speed), (st::SWAMP_RISE, 0x300), "first sighting: x3");
+
+    // A submerge (T_SwampChase's 1-in-20 branch) then the next sighting.
+    let o = w.obj_mut(s);
+    o.flags = 0;
+    o.speed = 0x600;
+    actors::first_sighting(&mut w, s);
+    assert_eq!(w.obj(s).speed, 0x1200, "the sighting after a submerge: 0x600 x3");
+
+    // Emerged, chasing, no line to the player (a wall between): one tic of
+    // T_SwampChase moves it by its full speed.
+    wall(&mut w, 10, 12);
+    w.new_state(s, st::SWAMP_CHASE[0]);
+    let o = w.obj_mut(s);
+    o.dir = dir::NODIR;
+    o.distance = 0;
+    // An index whose next random number is not a multiple of 20 (no submerge).
+    w.rng.index = (0..=255u8)
+        .find(|&i| !RNDTABLE[usize::from(i.wrapping_add(1))].is_multiple_of(20))
+        .unwrap();
+    let (x0, y0) = (w.obj(s).x, w.obj(s).y);
+    actors::t_swamp_chase(&mut w, s);
+    let o = w.obj(s);
+    let moved = (o.x - x0).abs() + (o.y - y0).abs();
+    assert_eq!(moved, 0x1200, "emerged, it moves at 0x1200 a tic");
+}

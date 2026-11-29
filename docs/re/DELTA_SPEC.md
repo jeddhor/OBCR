@@ -221,3 +221,17 @@ Template:
 - **Behavior**: `areabyplayer` is a 22-word array at `DS:0x48EA`, read with the actor's area byte and no bound check. Spawners other than `SpawnStand` do not handle ambush tiles (plane 0 = 0x8A). The sewer fat man (class 17, spawner 2390:0f7e) on floor 4's ambush tile at (58,10) is an example. Such an actor gets area 0x8A − 0x8C = 254, and `areabyplayer[254]` reads `DS:0x4AE6` = `actorat[0][30]` (`actorat` is `DS:0x4AAA`, words `[x][y]`). That is the map's west-edge wall, so the read is non-zero. The actor therefore always thinks (`DoActor`), hears every shot anywhere on the floor (`SightPlayer`'s `madenoise` path) and passes `CheckSight`'s area test. GitHub issue #10: in DOS the fat man wakes when the rats near him are shot; beta 4 returned false for out-of-range areas and he never woke.
 - **Evidence**: `cmp word [area*2 + 0x48EA], 0` in SightPlayer 1e43:23a7, CheckSight 1e43:1d48, DoActor 1942:113a and A_IdleSound 2390:21c7; `DS:0x4AAA` is `actorat` (`SHL BX,7` indexing at 1e43:0452; 8,192 bytes saved by `SaveTheGame`). The fat man's area 254 was read from the reporter's beta-4 save and from the floor-4 map (plane 0 = 138, plane 1 = 179 at (58,10)). CONFIRMED.
 - **OBCR handling**: `World::area_by_player` reproduces the read: areas 224–255 read `actorat[0][area − 224]`. Areas 22–223 would read other globals (`DS:0x4916`–`0x4AA9`, UNKNOWN values in play) and return false, as before. The original also *writes* `areabyplayer[area] = 1` with actor or player areas (2281:037b, 2281:03c8, 208c:0ebf). For an area of 22 or more this would corrupt `actorat`; it is not reproduced (UNKNOWN whether any floor triggers it). Test: `crates/obc-sim/tests/doors_and_noise.rs`.
+
+### K-006 — The swamp creature races around above water after resurfacing
+- **Class**: gameplay  **Status**: PRESERVED (no fix offered; the owner decides whether to offer one)
+- **Behavior**: The swamp creature (class 23) moves in its emerged chase states (`0x250E`–`0x255E`, sprites 532–535, think `T_SwampChase`): it runs away (`SelectRunDir`) whenever the player is within 4 tiles, else chases or dodges, by `speed * tics` like any chaser. Its speed is set in three places:
+  - `SpawnSwamp`: 0x100;
+  - `T_SwampChase`'s 1-in-20 submerge: 0x600, also clearing `flags` and so `FL_ATTACKMODE`;
+  - `T_SwampChase`'s attack roll: 0x100.
+
+  `FirstSighting` multiplies it by 3. So the first sighting gives 0x300, but every sighting after a submerge gives 0x1200: the creature then darts about above water at 12× its spawn speed until its next attack resets 0x100. A shot heard (`madenoise`) wakes a submerged creature the same way, which is why it shows "especially when shot at". GitHub issue #19.
+- **Evidence**:
+  - `FirstSighting` (1e43:1e38, jump table cs:0x22E9), class-23 case 1e43:1fb0–1fe7: sound 50, `NewState(0x245E)`, then the long speed × 3 via `LXMUL` at 1e43:1fdc. CONFIRMED.
+  - `T_SwampChase` (2390:1b31): submerge with speed 0x600; attack with speed 0x100; else the movement loop `speed * tics`. CONFIRMED.
+  - State table §8.12. OBCR's port matches step for step.
+- **OBCR handling**: Preserved in Classic and Enhanced. Test: `crates/obc-sim/tests/actors_ai.rs` `the_swamp_creature_moves_fast_after_resurfacing_as_in_the_original`. A possible opt-in fix would hold the creature still while emerged (no movement in the chase states), or keep its speed at its spawn value.
