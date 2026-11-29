@@ -178,6 +178,13 @@ Copies 768 bytes into the working palette `gamepal` at 3A9B:0000 (file 0x2DDB0),
 
 `VL_FadeIn` callers pass 3A9B:0000 (the working copy), so they fade into whatever mode was set last. This resolves the "third palette" part of Q-025: it is the generators-off palette.
 
+**What turning the lights off changes** (GitHub issue #18; CONFIRMED by every reference in the export of all 937 functions):
+
+- **The picture only.** Mode 2 is the darker generators-off palette.
+- **The mode itself (DS:0x8F0C)** is read by only two functions: the control panel (`1618:061a`) and `CheckKeys` (`1942:04ea`). Both remember it before a menu or help screen and restore it afterwards.
+- **The generators-off flag (DS:0x3268)** is read only by `A_DebugSparkle` (`2390:1274`). That function acts only when DS:0x3308 is also set, and DS:0x3308 is set only by the floppy release's Alt+T debug key (`30d6:05c4`). The CD release removes both the key and the flag.
+- **Enemy sight and hearing are unaffected.** `SightPlayer`, `CheckSight`, `CheckLine` and the attack code read neither variable: enemies see and hear the player the same with the lights off.
+
 ## 4. Control panel
 
 ### 4.1 Entry: `US_ControlPanel(scancode)` (ghidra 1618:061a) — LIKELY
