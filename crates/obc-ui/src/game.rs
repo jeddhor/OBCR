@@ -1165,10 +1165,18 @@ impl SensorDead {
 /// The heat sensor's dot colour (`2f4d:0d31`).
 const SENSOR_DOT: u8 = 1;
 
-/// Whether `o` is a killed enemy: an enemy class, no longer shootable and
-/// out of hit points (`KillActor` clears `FL_SHOOTABLE` after `DamageActor`
-/// takes the hit points to 0 or below; an enemy not yet shootable, such as
-/// one still in its manhole, keeps its hit points).
+/// Whether `o` is a killed enemy: an enemy class that is no longer
+/// shootable and either
+/// - out of hit points (`DamageActor` took them to 0 or below), or
+/// - marked `FL_NONMARK`, which `KillActor` sets on every corpse in single
+///   player (the sensor works only there). Fire kills (`Ignite`, 30d6:0089)
+///   call `KillActor` without `DamageActor`, so the burnt keep their hit
+///   points (issue #21).
+///
+/// A living enemy can be unshootable too (a swamp creature that has sighted
+/// the player, one still in its manhole) but never has `FL_NONMARK`. Fire
+/// actors (class 21) are spawned with it while burning, so for them only
+/// the hit points count.
 fn dead_enemy(o: &obc_sim::world::Obj) -> bool {
     use obc_sim::world::{class, fl};
     let enemy = matches!(
@@ -1176,7 +1184,8 @@ fn dead_enemy(o: &obc_sim::world::Obj) -> bool {
         class::RAT | class::SOLDIER | class::SAUCER | class::GIANT_RAT | class::STOOL
             ..=class::FAT_MAN | class::FIRE | class::MANHOLE | class::SWAMP
     );
-    enemy && o.flags & fl::SHOOTABLE == 0 && o.hitpoints <= 0
+    let killed = o.hitpoints <= 0 || (o.flags & fl::NONMARK != 0 && o.obclass != class::FIRE);
+    enemy && o.flags & fl::SHOOTABLE == 0 && killed
 }
 
 /// The tiles where the sensor's dot stands only for dead enemies: every
@@ -1373,5 +1382,61 @@ mod tests {
             assert_eq!(other[alive_at], SENSOR_DOT, "{mode}: the living keep theirs");
         }
         assert_eq!(draw("hidden")[dead_at], 0, "hidden: nothing drawn there");
+    }
+
+    /// Issue #21: an enemy burnt to death keeps its hit points (`Ignite`
+    /// kills without damage) and still counts as dead; a living unshootable
+    /// enemy and a burning fire actor do not.
+    #[test]
+    fn enemies_killed_by_fire_count_as_dead() {
+        use obc_sim::world::{class, fl};
+        let Some(dir) = obc_testdata::data_dir() else {
+            eprintln!("SKIPPED: original game data not found (set OBC_DATA_DIR)");
+            return;
+        };
+        let a = Assets::load(obc_formats::DataDir::open(dir).unwrap()).unwrap();
+        let mut w = World::new(a.game.clone(), a.trig.clone());
+        obc_sim::player::new_game(&mut w, 2);
+        w.setup_game_level(&a.maps.map(0).unwrap().unwrap(), 0);
+        let rats: Vec<_> = w
+            .obj_ids()
+            .into_iter()
+            .filter(|&id| id != w.player && w.obj(id).obclass == class::RAT)
+            .take(2)
+            .collect();
+        assert_eq!(rats.len(), 2, "floor 1 has rats");
+        let burnt = rats[0];
+        let (x, y) = (w.obj(burnt).tilex, w.obj(burnt).tiley);
+        let hp = w.obj(burnt).hitpoints;
+        obc_sim::actors::ignite(&mut w, i32::from(x), i32::from(y));
+        let o = *w.obj(burnt);
+        assert!(
+            o.flags & fl::SHOOTABLE == 0 && o.hitpoints == hp && hp > 0,
+            "burnt, hit points kept"
+        );
+        assert!(dead_enemy(&o), "a burnt enemy is dead");
+        // A living enemy that is not shootable (a sighted swamp creature).
+        let mut living = *w.obj(rats[1]);
+        living.flags &= !fl::SHOOTABLE;
+        assert!(!dead_enemy(&living), "unshootable but alive");
+        // A burning fire actor (spawned NONMARK, not shootable).
+        let mut fire = living;
+        fire.obclass = class::FIRE;
+        fire.flags = fl::NONMARK | fl::NEVERMARK;
+        assert!(!dead_enemy(&fire), "a burning fire is alive");
+        // The reporter's save: two soldiers burnt with the flamer.
+        let save = std::path::Path::new("P:/msdos/OBC/OBCR/.local/issues/i21/svgm8.obcr");
+        if let Ok(bytes) = std::fs::read(save) {
+            let (_, w) = obc_sim::save::read(&bytes, a.game.clone(), a.trig.clone()).unwrap();
+            for (tx, ty) in [(53u16, 36u16), (49, 37)] {
+                let found = w
+                    .obj_ids()
+                    .into_iter()
+                    .map(|id| *w.obj(id))
+                    .find(|o| (o.tilex, o.tiley) == (tx, ty) && o.obclass != class::PLAYER);
+                let o = found.expect("the burnt soldier is in the save");
+                assert!(o.hitpoints > 0 && dead_enemy(&o), "({tx}, {ty}) burnt, dead");
+            }
+        }
     }
 }
