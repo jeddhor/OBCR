@@ -276,8 +276,24 @@ impl Game {
         &mut self.world
     }
 
-    /// F9 `QuickSave` (1618:1210): the slot last saved from the menu.
+    /// The message on the status line, if one is showing (tests).
+    pub fn hud_message(&self) -> Option<&str> {
+        self.hud.message.as_ref().map(|(m, _)| m.as_str())
+    }
+
+    /// F9 `QuickSave` (1618:1210): the slot last saved from the menu; with
+    /// QUICK SAVE OWN SLOT (OBCR's, issue #23), the separate quicksave.
     fn quick_save(&mut self, ctx: &mut Ctx) {
+        if ctx.settings.game.quicksave_own {
+            match crate::saves::write(ctx, crate::saves::QUICKSAVE, &self.world, "QUICKSAVE") {
+                Ok(()) => self.hud.message("QUICKSAVED".into()),
+                Err(e) => {
+                    eprintln!("quicksave: {e}");
+                    self.hud.message("UNABLE TO SAVE".into());
+                }
+            }
+            return;
+        }
         let Some(slot) = ctx.settings.game.quicksave_slot.map(usize::from) else {
             self.hud.message("NO CURRENT SAVE".into());
             return;
@@ -294,6 +310,41 @@ impl Game {
             Err(e) => {
                 eprintln!("quicksave: {e}");
                 self.hud.message(format!("CANT SAVE {name}"));
+            }
+        }
+    }
+
+    /// QUICK LOAD (OBCR's, issue #23): loads what QUICK SAVE writes, the
+    /// quicksave (OWN SLOT) or the slot last saved from the menu (LAST
+    /// SLOT), through the menu's load path. Nothing to load: a message.
+    fn quick_load(&mut self, ctx: &mut Ctx) -> Option<Transition> {
+        let slot = if ctx.settings.game.quicksave_own {
+            crate::saves::QUICKSAVE
+        } else {
+            match ctx.settings.game.quicksave_slot.map(usize::from) {
+                Some(s) if s < crate::saves::SLOTS => s,
+                _ => {
+                    self.hud.message("NO CURRENT SAVE".into());
+                    return None;
+                }
+            }
+        };
+        if !crate::saves::slot_path(&crate::saves::dir_for(ctx), slot).is_file() {
+            self.hud.message(
+                if slot == crate::saves::QUICKSAVE { "NO QUICKSAVE" } else { "NO CURRENT SAVE" }
+                    .into(),
+            );
+            return None;
+        }
+        match crate::saves::read(ctx, slot) {
+            Ok((_, w)) => {
+                ctx.audio.send(AudioCommand::StopMusic);
+                Some(Transition::Reset(Box::new(Game::from_world(ctx, w))))
+            }
+            Err(e) => {
+                eprintln!("quickload: {e}");
+                self.hud.message("UNABLE TO LOAD".into());
+                None
             }
         }
     }
@@ -808,6 +859,12 @@ impl Screen for Game {
                 }
                 if ui.quicksave && self.world.gamestate.difficulty <= 4 && self.net.is_none() {
                     self.quick_save(ctx);
+                }
+                if ui.quickload
+                    && self.net.is_none()
+                    && let Some(t) = self.quick_load(ctx)
+                {
+                    return t;
                 }
                 // F5 / F6 (1942:07a5, 07b2): textured floors and ceilings off / on
                 // (`floormode` DS:0x33D2 = 0 / 2, kept in CONFIG.DAT).

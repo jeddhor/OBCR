@@ -1,5 +1,7 @@
 //! Save slots (GAMEFLOW §9): slots 0–8 named by the player, slot 9 AutoSave.
 //! Files live in the user data directory as `svgm<n>.obcr` / `autsv.obcr`.
+//! OBCR adds [`QUICKSAVE`], the separate slot of QUICK SAVE OWN SLOT
+//! (`quicksave.obcr`; issue #23), outside the original's ten.
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -12,11 +14,17 @@ use crate::screen::Ctx;
 
 pub const SLOTS: usize = 10;
 pub const AUTOSAVE: usize = 9;
+/// The OWN SLOT quicksave: not one of the ten slots the menus number.
+pub const QUICKSAVE: usize = SLOTS;
 /// `US_LineInput` limit for save names.
 pub const NAME_MAX: usize = 11;
 
 pub fn slot_path(dir: &Path, slot: usize) -> PathBuf {
-    if slot == AUTOSAVE { dir.join("autsv.obcr") } else { dir.join(format!("svgm{slot}.obcr")) }
+    match slot {
+        AUTOSAVE => dir.join("autsv.obcr"),
+        QUICKSAVE => dir.join("quicksave.obcr"),
+        _ => dir.join(format!("svgm{slot}.obcr")),
+    }
 }
 
 /// The save folder of the active campaign: the saves folder for the
@@ -32,6 +40,12 @@ pub fn list(ctx: &Ctx) -> Vec<Option<SaveHeader>> {
     (0..SLOTS)
         .map(|s| std::fs::read(slot_path(&dir, s)).ok().and_then(|b| save::read_header(&b).ok()))
         .collect()
+}
+
+/// The quicksave's header, if the active campaign has one.
+pub fn quick_header(ctx: &Ctx) -> Option<SaveHeader> {
+    let bytes = std::fs::read(slot_path(&dir_for(ctx), QUICKSAVE)).ok()?;
+    save::read_header(&bytes).ok()
 }
 
 /// Writes `w` to `slot` of the active campaign.

@@ -68,6 +68,7 @@ Some options apply only in **Enhanced** mode. **Classic** always shows the origi
 |---|---|---|
 | **CONTROL SCHEME** | **MODERN**, ORIGINAL | Modern: WASD, mouse look, Space or E to use. Original: the arrow keys, Alt to sidestep, Space to use, and the original's mouse (the right button runs and walks forward, the middle button uses). Changing the scheme resets the key bindings to that scheme's defaults. |
 | **KEY BINDINGS** | CHANGE... | The bindings screen (below). |
+| **QUICK SAVE** | **LAST SLOT**, OWN SLOT | What QUICK SAVE (F9) saves to, and QUICK LOAD (F7) loads. LAST SLOT is the original's F9: the slot you last saved to from the menu (NO CURRENT SAVE until you have). OWN SLOT keeps a separate quicksave that never touches the ten slots; the LOAD menu lists it as *QuickSave*. QUICK LOAD is OBCR's addition; the original had none. |
 | **ALWAYS RUN** | ON, **OFF** | Run all the time; the run key then walks. |
 | **MOUSE SPEED** | 25 to 400 (**100**) | Mouse turning speed, in percent. |
 | **PAD TURN SPEED** | 25 to 300 (**100**) | Gamepad right-stick turning speed, in percent. |
@@ -106,6 +107,7 @@ The actions, with the default inputs of each scheme:
 | TREMORS | F8 | F8 | — |
 | PAUSE | Pause | Pause | — |
 | QUICK SAVE | F9 | F9 | — |
+| QUICK LOAD | F7 | F7 | — |
 | SOUND, MUSIC | F1, F2 | F1, F2 | — |
 | FLOORS OFF, FLOORS ON | F5, F6 | F5, F6 | — |
 | MENU | Esc | Esc | Start |
@@ -261,6 +263,7 @@ floor_textures = true    # F5 / F6
 frame_tics = 2           # FRAME RATE: tics per frame, 1-5 (70, 35, 23, 17, 14 frames a second)
 fixes = 0                # GAMEPLAY FIXES for new games: a bit per quirk number (K-001 is 2, K-002 is 4, ...)
 # quicksave_slot = 3     # the slot F9 saves to (the last one saved from the menu)
+quicksave_own = false    # QUICK SAVE: false LAST SLOT (the original), true OWN SLOT (quicksave.obcr)
 # scores = [...]         # the high-score table
 
 [net]
