@@ -1065,7 +1065,7 @@ enum Opt {
     Fixes,
 }
 
-const OPTS: [Opt; 28] = [
+const OPTS: [Opt; 29] = [
     Opt::Display,
     Opt::Scale,
     Opt::Aspect,

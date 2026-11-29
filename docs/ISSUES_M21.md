@@ -1,6 +1,6 @@
 # GitHub issues #18–#23 — plan and findings
 
-**Milestone M21.** Status: bugs fixed on `m21/issues`; three decisions are with the owner (§3).
+**Milestone M21.** Status: implemented 2026-11-28 on `m21/issues`, including the owner's decisions (§3).
 
 Six issues were reported against 1.0.0-beta.6. The owner's instruction: fix the bugs, but ask before implementing anything that is not a bug. As in [ISSUES_M19.md](ISSUES_M19.md), each report is classified first (DESIGN §4.3):
 
@@ -30,8 +30,10 @@ Six issues were reported against 1.0.0-beta.6. The owner's instruction: fix the 
 | 22 | `ProjectileTryMove` (2390:0006) fails on any non-zero `tilemap` byte; an opened door-look wall keeps its open frame there (only its `actorat` is cleared, so only the player passes). Every projectile moves through it | CONFIRMED | **Bug in K-004**, fixed: with the fix on, the player's and the enemies' projectiles pass an opened animated wall, as shots and sight do. Test `projectiles_pass_an_open_door_wall_only_when_fixed` |
 | 23 | OBC's F9 saves to the slot last saved from the menu; there is no quickload | — | Waits for the owner |
 
-## 3. Decisions for the owner
+## 3. The owner's decisions and what was built
 
-- **#19**: offer an opt-in fix (GAMEPLAY FIXES) that keeps the swamp creature's speed normal after resurfacing, or leave it as the original does.
-- **#20**: offer a display-only sensor option that shows every enemy in the window whether or not it ran this frame, or a gameplay fix that keeps the area left behind connected, or leave it.
-- **#23**: add a separate quicksave slot (and a quickload key), or leave F9 as the original's.
+| # | Decision | Built |
+|---|---|---|
+| 19 | Opt-in fix | **K-007 SLOW SWAMP CREATURES**: with it on, the sighting after a dive gives the creature its first-sighting speed (0x300 = 0x100 × 3), not 0x1200. No random number is added or removed. The cap is 0x300 rather than the starting 0x100, because the original already gives 0x300 on the first sighting before any dive. Test `the_swamp_creature_stays_slow_after_resurfacing_with_k007` |
+| 20 | Display-only option | **SENSOR: ASLEEP** (ORIGINAL / SHOWN): SHOWN draws every non-ally actor in the map window from its current tile, not just those processed that frame. Drawing only. Test `the_asleep_option_shows_enemies_that_did_not_run` (with the reporter's save) |
+| 23 | Separate slot and quickload | **QUICK SAVE** (LAST SLOT, the original and the default / OWN SLOT: `quicksave.obcr` in the campaign's save folder, listed in LOAD GAME). **QUICK LOAD** (F7, rebindable) loads what F9 writes, through the menu's load path. Tests in `game_flow.rs` |
