@@ -519,6 +519,9 @@ pub fn spawn_patrol(w: &mut World, which: u16, x: u16, y: u16, dir: u16, hover: 
     w.set_actorat(ti(m.tilex), ti(m.tiley), Occ::Obj(n));
 }
 
+/// `SpawnSwamp`'s speed (also what its attack roll sets in `T_SwampChase`).
+const SWAMP_SPAWN_SPEED: i32 = 0x100;
+
 /// Special spawners for classes 13, 14, 16, 17, 22, 23 (ghidra 2390:0911,
 /// 0f20, 0fdc, 0f7e, 103a, 1094). CONFIRMED (docs/re/ACTORS.md §6.4).
 ///
@@ -538,7 +541,7 @@ pub fn spawn_special(w: &mut World, class: u16, x: u16, y: u16) {
         class::RED_GIANT => (st::GIANT_STAND, 0x300, 13, dir::NORTH),
         class::FAT_MAN => (st::FAT_STAND, 0x300, 14, dir::NORTH),
         class::MANHOLE => (st::MANHOLE_STAND, 0x300, 16, dir::NORTH),
-        class::SWAMP => (st::SWAMP_SUBMERGED, 0x100, 17, dir::NORTH),
+        class::SWAMP => (st::SWAMP_SUBMERGED, SWAMP_SPAWN_SPEED, 17, dir::NORTH),
         _ => {
             w.emit(SimEvent::Fault(format!("spawn_special: class {class} has no spawner")));
             return;
@@ -1543,12 +1546,19 @@ pub fn first_sighting(w: &mut World, id: ObjId) {
     if let Some(s) = state {
         w.new_state(id, s);
     }
+    // Quirk K-007's fix: a swamp creature resurfacing after a dive (speed
+    // 0x600) would chase at 0x1200; with the fix it takes the speed its first
+    // sighting gives, its spawn speed 0x100 x 3. No random number is drawn.
+    let slow_swamp = cls == class::SWAMP && w.fixes.on(&crate::fixes::K_007);
     let o = w.obj_mut(id);
     if mult != 0 {
         o.speed = o.speed.wrapping_mul(mult);
     }
     if let Some(s) = set_speed {
         o.speed = s;
+    }
+    if slow_swamp {
+        o.speed = SWAMP_SPAWN_SPEED * 3;
     }
     if o.distance < 0 {
         o.distance = 0;

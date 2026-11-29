@@ -235,7 +235,7 @@ Template:
   - a gameplay fix flag that keeps the area left behind connected (does not clear `areabyplayer[old]`). It changes when dormant enemies wake, so it would be an opt-in `K-006` fix.
 
 ### K-007 — The swamp creature races around above water after resurfacing
-- **Class**: gameplay  **Status**: PRESERVED (no fix offered; the owner decides whether to offer one)
+- **Class**: gameplay  **Status**: PRESERVED; FIXED with flag `K_007` (OPTIONS > GAMEPLAY FIXES, SLOW SWAMP CREATURES, off by default)
 - **Behavior**: The swamp creature (class 23) moves in its emerged chase states (`0x250E`–`0x255E`, sprites 532–535, think `T_SwampChase`): it runs away (`SelectRunDir`) whenever the player is within 4 tiles, else chases or dodges, by `speed * tics` like any chaser. Its speed is set in three places:
   - `SpawnSwamp`: 0x100;
   - `T_SwampChase`'s 1-in-20 submerge: 0x600, also clearing `flags` and so `FL_ATTACKMODE`;
@@ -246,4 +246,4 @@ Template:
   - `FirstSighting` (1e43:1e38, jump table cs:0x22E9), class-23 case 1e43:1fb0–1fe7: sound 50, `NewState(0x245E)`, then the long speed × 3 via `LXMUL` at 1e43:1fdc. CONFIRMED.
   - `T_SwampChase` (2390:1b31): submerge with speed 0x600; attack with speed 0x100; else the movement loop `speed * tics`. CONFIRMED.
   - State table §8.12. OBCR's port matches step for step.
-- **OBCR handling**: Preserved in Classic and Enhanced. Test: `crates/obc-sim/tests/actors_ai.rs` `the_swamp_creature_moves_fast_after_resurfacing_as_in_the_original`. A possible opt-in fix would hold the creature still while emerged (no movement in the chase states), or keep its speed at its spawn value.
+- **OBCR handling**: Preserved in Classic and Enhanced. With the fix on, `FirstSighting` gives the swamp creature the speed its first sighting does (spawn speed 0x100 × 3 = 0x300) whatever it was, so after a dive it chases no faster than before it ever dived; its submerged movement, the first sighting, its attacks and the random numbers drawn are unchanged. Tests: `crates/obc-sim/tests/actors_ai.rs` `the_swamp_creature_moves_fast_after_resurfacing_as_in_the_original` (off) and `the_swamp_creature_stays_slow_after_resurfacing_with_k007` (on).
