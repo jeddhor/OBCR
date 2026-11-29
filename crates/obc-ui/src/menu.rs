@@ -1038,10 +1038,11 @@ enum Opt {
     Channels,
     Effects,
     Sensor,
+    SensorAsleep,
     Fixes,
 }
 
-const OPTS: [Opt; 27] = [
+const OPTS: [Opt; 28] = [
     Opt::Display,
     Opt::Scale,
     Opt::Aspect,
@@ -1068,6 +1069,7 @@ const OPTS: [Opt; 27] = [
     Opt::Channels,
     Opt::Effects,
     Opt::Sensor,
+    Opt::SensorAsleep,
     Opt::Fixes,
 ];
 
@@ -1099,6 +1101,7 @@ impl Opt {
             Opt::XbrzMenus => "XBRZ FOR MENUS AND PICTURES",
             Opt::XbrzHud => "XBRZ SMOOTHS THE STATUS BAR",
             Opt::Sensor => "DEAD ENEMIES ON THE MAP",
+            Opt::SensorAsleep => "ENEMIES THE MAP MISSES",
             Opt::Fixes => "FIXES FOR ORIGINAL BUGS",
             _ => "",
         }
@@ -1146,6 +1149,7 @@ impl Options {
             Opt::Channels => "SOUND VOICES",
             Opt::Effects => "SOUND EFFECTS",
             Opt::Sensor => "SENSOR: DEAD",
+            Opt::SensorAsleep => "SENSOR: ASLEEP",
             Opt::Fixes => "GAMEPLAY FIXES",
         }
     }
@@ -1201,6 +1205,7 @@ impl Options {
                 _ => "DIGITIZED".into(),
             },
             Opt::Sensor => s.video.sensor_dead.to_uppercase(),
+            Opt::SensorAsleep => s.video.sensor_asleep.to_uppercase(),
             Opt::Fixes => {
                 let on = obc_sim::fixes::ALL.iter().filter(|f| s.game.fixes.on(f)).count();
                 if on == 0 { "ORIGINAL".into() } else { format!("{on} ON") }
@@ -1263,6 +1268,10 @@ impl Options {
                 let all = ["original", "dimmed", "grey", "hidden"];
                 let cur = all.iter().position(|e| *e == s.video.sensor_dead).unwrap_or(0) as i32;
                 s.video.sensor_dead = all[(cur + d).rem_euclid(4) as usize].into();
+            }
+            Opt::SensorAsleep => {
+                s.video.sensor_asleep =
+                    if s.video.sensor_asleep == "shown" { "original" } else { "shown" }.into();
             }
             Opt::AlwaysRun => s.input.always_run = !s.input.always_run,
             Opt::Mouse => step(&mut s.input.mouse_sensitivity, 0.25, 4.0, 0.25),
@@ -1748,7 +1757,9 @@ mod tests {
         for o in [Opt::Textures, Opt::XbrzMenus, Opt::XbrzHud, Opt::Floors, Opt::Scale] {
             assert!(o.enhanced_only(), "{o:?}");
         }
-        for o in [Opt::Smooth, Opt::Display, Opt::Sensor, Opt::Fixes, Opt::Fullscreen] {
+        for o in
+            [Opt::Smooth, Opt::Display, Opt::Sensor, Opt::SensorAsleep, Opt::Fixes, Opt::Fullscreen]
+        {
             assert!(!o.enhanced_only(), "{o:?}");
         }
         let mut s = crate::settings::Settings::default();
@@ -1864,7 +1875,7 @@ mod tests {
                 assert!(text_width(font, text.as_bytes()) <= max, "{o:?}: {text:?} too wide");
             }
         }
-        for v in ["DIMMED", "GREY", "HIDDEN", "ORIGINAL"] {
+        for v in ["DIMMED", "GREY", "HIDDEN", "ORIGINAL", "SHOWN"] {
             assert!(text_width(font, v.as_bytes()) <= 124);
         }
     }

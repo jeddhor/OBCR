@@ -111,6 +111,8 @@ pub struct Game {
     map_blink: bool,
     /// VIDEO `sensor_dead`, copied each tic for drawing.
     sensor_dead: String,
+    /// VIDEO `sensor_asleep` is "shown" (issue #20), copied like `sensor_dead`.
+    sensor_asleep: bool,
     /// The bogus-mode warp prompt being typed, and the warp it produced.
     warp_prompt: Option<String>,
     pending_cheat: obc_sim::world::Cheat,
@@ -223,6 +225,7 @@ impl Game {
             music: true,
             map_blink: false,
             sensor_dead: ctx.settings.video.sensor_dead.clone(),
+            sensor_asleep: ctx.settings.video.sensor_asleep == "shown",
             warp_prompt: None,
             pending_cheat: obc_sim::world::Cheat::None,
             blackout: 0,
@@ -651,6 +654,7 @@ impl Screen for Game {
             self.set_view_size(ctx.settings.game.viewsize);
             self.sound.set_channels(ctx.settings.audio.channels);
             self.sensor_dead.clone_from(&ctx.settings.video.sensor_dead);
+            self.sensor_asleep = ctx.settings.video.sensor_asleep == "shown";
             self.sound.effects = crate::sound::Effects::from_setting(&ctx.settings.audio.effects);
             self.start_music(ctx);
         }
@@ -1038,7 +1042,8 @@ impl Screen for Game {
         }
         if w.ply.map_overlay == 1 {
             let dead = SensorDead::from_setting(&self.sensor_dead, &a.gamepal);
-            draw_overhead_map(out.layer, w, self.viewsize, self.map_blink, dead);
+            let asleep = self.sensor_asleep;
+            draw_overhead_map(out.layer, w, self.viewsize, self.map_blink, dead, asleep);
         }
         self.hud.draw(out.layer, a, w);
         self.hud.draw_message(out.layer, a, vx, vy);
@@ -1206,6 +1211,31 @@ fn dead_only_tiles(w: &World) -> Vec<(u16, u16)> {
     dead
 }
 
+/// Where the heat sensor puts its dots. The original: `actorpos`, the
+/// actors `DoActor` ran this frame (an actor dormant in an area the player
+/// stepped out of returns before writing it, quirk K-006). `asleep` (VIDEO
+/// `sensor_asleep` "shown", issue #20): every actor's current tile instead,
+/// the same actors (not the player, not allies) whether or not they ran.
+/// Drawing only: the world is read, never changed.
+fn sensor_tiles(w: &World, asleep: bool) -> Vec<(i32, i32)> {
+    if asleep {
+        w.obj_ids()
+            .into_iter()
+            .filter(|&id| id != w.player && w.obj(id).obclass != obc_sim::world::class::ALLY)
+            .map(|id| {
+                let o = w.obj(id);
+                (i32::from(o.tilex & 0xFF), i32::from(o.tiley & 0xFF))
+            })
+            .collect()
+    } else {
+        w.actorpos
+            .iter()
+            .filter(|&&v| v != 0)
+            .map(|&v| (i32::from(v >> 8), i32::from(v & 0xFF)))
+            .collect()
+    }
+}
+
 /// The Tab overhead map (`2f4d:0d31`, RENDERER.md §9.2), one pixel per tile
 /// at absolute page coordinates, drawn over the view without a background.
 fn draw_overhead_map(
@@ -1214,6 +1244,7 @@ fn draw_overhead_map(
     viewsize: u16,
     blink: bool,
     dead: SensorDead,
+    asleep: bool,
 ) {
     let (vw, vh) = (i32::from(viewsize) * 16, i32::from(viewsize) * 8);
     let (x0, y0) = ((320 - vw) / 2 + 4, (200 - vh) / 2 + 4);
@@ -1238,13 +1269,13 @@ fn draw_overhead_map(
         }
     }
     if w.gamestate.difficulty < 4 {
-        // ThermoSensor: every actor that ran this frame, inside the window.
+        // ThermoSensor: every actor that ran this frame (or, with SENSOR:
+        // ASLEEP SHOWN, every actor), inside the window.
         if w.gamestate.cheatmode || w.thermosensor {
             let corpses =
                 if dead == SensorDead::Original { Vec::new() } else { dead_only_tiles(w) };
-            for &v in &w.actorpos {
-                let (tx, ty) = (i32::from(v >> 8), i32::from(v & 0xFF));
-                if v != 0 && (c0..c0 + 24).contains(&tx) && (r0..r0 + 24).contains(&ty) {
+            for (tx, ty) in sensor_tiles(w, asleep) {
+                if (c0..c0 + 24).contains(&tx) && (r0..r0 + 24).contains(&ty) {
                     let colour = if corpses.contains(&(tx as u16, ty as u16)) {
                         match dead {
                             SensorDead::Colour(c) => Some(c),
@@ -1333,6 +1364,94 @@ mod tests {
 
     /// Issue #8: the SENSOR: DEAD option changes only the dots of killed
     /// enemies; ORIGINAL draws exactly what the original does.
+    /// Issue #20: SENSOR: ASLEEP SHOWN draws enemies that did not run this
+    /// frame (dormant in an area the player stepped out of, quirk K-006);
+    /// ORIGINAL draws only those that ran. Drawing never changes the world.
+    #[test]
+    fn the_asleep_option_shows_enemies_that_did_not_run() {
+        let Some(dir) = obc_testdata::data_dir() else {
+            eprintln!("SKIPPED: original game data not found (set OBC_DATA_DIR)");
+            return;
+        };
+        let a = Assets::load(obc_formats::DataDir::open(dir).unwrap()).unwrap();
+        let (x0, y0) = ((320 - 18 * 16) / 2 + 4, (200 - 18 * 8) / 2 + 4);
+        let at =
+            |tx: u16, ty: u16| (y0 + i32::from(ty)) as usize * 320 + (x0 + i32::from(tx)) as usize;
+        let draw = |w: &World, asleep: bool| {
+            let mut fb = Framebuffer::new(320, 200);
+            draw_overhead_map(&mut fb, w, 18, false, SensorDead::Original, asleep);
+            fb.pixels.clone()
+        };
+
+        // A world where one of two rats beside the player ran this frame.
+        let mut w = World::new(a.game.clone(), a.trig.clone());
+        obc_sim::player::new_game(&mut w, 2);
+        w.setup_game_level(&a.maps.map(0).unwrap().unwrap(), 0);
+        w.thermosensor = true;
+        let (px, py) = (w.plr().tilex, w.plr().tiley);
+        let rats: Vec<_> = w
+            .obj_ids()
+            .into_iter()
+            .filter(|&id| id != w.player && w.obj(id).obclass == obc_sim::world::class::RAT)
+            .take(2)
+            .collect();
+        w.actorpos = [0; obc_sim::world::MAXACTORS];
+        for (k, &id) in rats.iter().enumerate() {
+            let o = w.obj_mut(id);
+            o.tilex = px;
+            o.tiley = py + 1 + k as u16;
+        }
+        w.actorpos[1] = (px << 8) | (py + 1);
+        let header = obc_sim::save::SaveHeader {
+            format: obc_sim::save::FORMAT,
+            obcr: "test".into(),
+            release: "OBC-A".into(),
+            mapon: 0,
+            difficulty: 2,
+            name: "T".into(),
+            timestamp: 0,
+        };
+        let bytes = |w: &World| obc_sim::save::write(w, &header).unwrap();
+        let before = bytes(&w);
+        let (original, shown) = (draw(&w, false), draw(&w, true));
+        assert_eq!(bytes(&w), before, "drawing changes nothing");
+        assert_eq!(original[at(px, py + 1)], SENSOR_DOT, "the rat that ran");
+        assert_ne!(original[at(px, py + 2)], SENSOR_DOT, "the original misses the other");
+        assert_eq!(shown[at(px, py + 2)], SENSOR_DOT, "SHOWN draws it");
+        assert_eq!(shown[at(px, py + 1)], SENSOR_DOT);
+
+        // The reporter's save: the player on a lamp cell (area 5) and live
+        // soldiers asleep in area 4, which one frame does not run.
+        let save = std::path::Path::new("P:/msdos/OBC/OBCR/.local/issues/i20/svgm0.obcr");
+        if let Ok(bytes) = std::fs::read(save) {
+            let (_, mut w) = obc_sim::save::read(&bytes, a.game.clone(), a.trig.clone()).unwrap();
+            w.loadedgame = false;
+            w.thermosensor = true;
+            w.frame(&obc_sim::world::TicCmd::default(), 1);
+            let asleep: Vec<(u16, u16)> = w
+                .obj_ids()
+                .into_iter()
+                .map(|id| *w.obj(id))
+                .filter(|o| {
+                    o.obclass == obc_sim::world::class::SOLDIER
+                        && o.active == 0
+                        && o.flags & obc_sim::world::fl::SHOOTABLE != 0
+                })
+                .map(|o| (o.tilex, o.tiley))
+                .collect();
+            assert!(!asleep.is_empty(), "the save has sleeping soldiers");
+            let ran: Vec<(i32, i32)> = sensor_tiles(&w, false);
+            let all: Vec<(i32, i32)> = sensor_tiles(&w, true);
+            for &(tx, ty) in &asleep {
+                let t = (i32::from(tx), i32::from(ty));
+                assert!(!ran.contains(&t), "the original leaves out the sleeper at {t:?}");
+                assert!(all.contains(&t), "SHOWN includes the sleeper at {t:?}");
+            }
+        } else {
+            eprintln!("note: the reporter's save is not here; synthetic case only");
+        }
+    }
+
     #[test]
     fn the_sensor_option_changes_only_dead_enemy_dots() {
         let Some(dir) = obc_testdata::data_dir() else {
@@ -1365,7 +1484,8 @@ mod tests {
         w.obj_mut(dead).hitpoints = 0;
         let draw = |mode: &str| {
             let mut fb = Framebuffer::new(320, 200);
-            draw_overhead_map(&mut fb, &w, 18, false, SensorDead::from_setting(mode, &a.gamepal));
+            let dead = SensorDead::from_setting(mode, &a.gamepal);
+            draw_overhead_map(&mut fb, &w, 18, false, dead, false);
             fb.pixels.clone()
         };
         let original = draw("original");
