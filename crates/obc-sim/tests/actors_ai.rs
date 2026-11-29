@@ -654,3 +654,40 @@ fn the_swamp_creature_moves_fast_after_resurfacing_as_in_the_original() {
     let moved = (o.x - x0).abs() + (o.y - y0).abs();
     assert_eq!(moved, 0x1200, "emerged, it moves at 0x1200 a tic");
 }
+
+/// Quirk K-007's fix (issue #19): the sighting after a submerge gives the
+/// first sighting's speed (0x300), so one emerged tic moves it no faster than
+/// before it ever dived; the first sighting and the random numbers drawn are
+/// the original's.
+#[test]
+fn the_swamp_creature_stays_slow_after_resurfacing_with_k007() {
+    let mut w = world_or_skip!();
+    w.fixes.set(&obc_sim::fixes::K_007, true);
+    put_player(&mut w, 10, 14, 90);
+    actors::spawn_special(&mut w, class::SWAMP, 10, 10);
+    let s = last(&w);
+    let rng = w.rng.index;
+    actors::first_sighting(&mut w, s);
+    assert_eq!(w.obj(s).speed, 0x300, "first sighting: as the original");
+    let o = w.obj_mut(s);
+    o.flags = 0;
+    o.speed = 0x600;
+    actors::first_sighting(&mut w, s);
+    assert_eq!(w.obj(s).speed, 0x300, "after a submerge: the first sighting's speed");
+    assert_eq!(w.rng.index, rng, "no random number drawn");
+
+    wall(&mut w, 10, 12);
+    w.new_state(s, st::SWAMP_CHASE[0]);
+    let o = w.obj_mut(s);
+    o.dir = dir::NODIR;
+    o.distance = 0;
+    w.rng.index = (0..=255u8)
+        .find(|&i| !RNDTABLE[usize::from(i.wrapping_add(1))].is_multiple_of(20))
+        .unwrap();
+    let (x0, y0) = (w.obj(s).x, w.obj(s).y);
+    actors::t_swamp_chase(&mut w, s);
+    let o = w.obj(s);
+    let moved = (o.x - x0).abs() + (o.y - y0).abs();
+    assert!(moved <= 0x300, "emerged, it moves at most 0x300 a tic: {moved:#x}");
+    assert!(moved > 0, "it still moves");
+}

@@ -90,21 +90,28 @@ pub const K_002: Fix = Fix {
 pub const K_003: Fix =
     Fix { number: 3, label: "KEEP WEAPON ON PICKUP", about: "SWITCH ONLY TO A NEW WEAPON" };
 
+/// K-007: a swamp creature that resurfaces after a dive chases at 12 times
+/// its spawn speed (the dive's 0x600, tripled by `FirstSighting`); the fix
+/// gives it the speed of its first sighting (docs/re/DELTA_SPEC.md; GitHub
+/// issue #19).
+pub const K_007: Fix =
+    Fix { number: 7, label: "SLOW SWAMP CREATURES", about: "NO RACING ABOUT AFTER RESURFACING" };
+
 /// Every fix, in menu order.
-pub const ALL: &[&Fix] = &[&K_001, &K_002, &K_003, &K_004];
+pub const ALL: &[&Fix] = &[&K_001, &K_002, &K_003, &K_004, &K_007];
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const T: Fix = Fix { number: 7, label: "TEST", about: "TEST" };
+    const T: Fix = Fix { number: 9, label: "TEST", about: "TEST" };
 
     #[test]
     fn bits_follow_quirk_numbers() {
         let mut f = Fixes::ORIGINAL;
         assert!(!f.on(&T));
         f.set(&T, true);
-        assert_eq!((f.0, T.id()), (1 << 7, "K-007".to_owned()));
+        assert_eq!((f.0, T.id()), (1 << 9, "K-009".to_owned()));
         f.set(&T, false);
         assert_eq!(f, Fixes::ORIGINAL);
     }
