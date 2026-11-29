@@ -134,7 +134,7 @@ OPTIONS > **GAMEPLAY FIXES** lists fixes for bugs of the original game. Each is 
 | **K-001 KEEP HEAT SENSOR ON LOAD** | Loading a game loses the heat sensor picked up on that floor; the save does not hold it. | A loaded game keeps the sensor. A new floor still starts without it. |
 | **K-002 PICK UP ITEMS UNDERFOOT** | Items are picked up only when they are a little ahead of you, so walking backward onto one never works, and strafing works only when it is slightly in front. | The item in your own cell is picked up too, however you got there. |
 | **K-003 KEEP WEAPON ON PICKUP** | Picking up a weapon switches to it whenever it is at least as good as your best, even one you already have. | Only a weapon you did not have switches; the others give ammunition. |
-| **K-004 SEE THROUGH OPEN DOOR WALLS** | An opened door-look wall still stops shots and the enemies' sight, until you stand in the doorway. | Shots and sight pass any opened animated wall. |
+| **K-004 SEE THROUGH OPEN DOOR WALLS** | An opened door-look wall still stops shots, flames, grenades and the enemies' sight and shots, until you stand in the doorway. | Shots, projectiles and sight pass any opened animated wall, yours and the enemies' alike. |
 
 ---
 

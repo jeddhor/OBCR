@@ -67,12 +67,13 @@ pub const K_001: Fix =
     Fix { number: 1, label: "KEEP HEAT SENSOR ON LOAD", about: "A LOADED GAME KEEPS THE SENSOR" };
 
 /// K-004: an opened door-look wall (an animated wall in its open state)
-/// blocks `CheckLine`, so shots and enemy sight stop at it although the
-/// player walks through (docs/re/DELTA_SPEC.md; GitHub issue #12).
+/// blocks `CheckLine` and `ProjectileTryMove`, so shots, projectiles and
+/// enemy sight stop at it although the player walks through
+/// (docs/re/DELTA_SPEC.md; GitHub issues #12 and #22).
 pub const K_004: Fix = Fix {
     number: 4,
     label: "SEE THROUGH OPEN DOOR WALLS",
-    about: "SHOTS AND SIGHT PASS OPEN WALL DOORS",
+    about: "SHOTS, FLAMES, GRENADES AND SIGHT PASS OPEN DOOR WALLS",
 };
 
 /// K-002: items are picked up only when they are ahead of the view
