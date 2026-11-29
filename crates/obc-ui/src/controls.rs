@@ -46,6 +46,7 @@ pub struct UiKeys {
     pub health_overlay: bool,
     pub crosshair: bool,
     pub quicksave: bool,
+    pub quickload: bool,
     pub sound_toggle: bool,
     pub music_toggle: bool,
     /// Alt+W in bogus mode: open the ` FLOOR: ` prompt.
@@ -131,6 +132,7 @@ impl Controls {
         ui.health_overlay |= on(Action::Health);
         ui.crosshair |= on(Action::Crosshair);
         ui.quicksave |= on(Action::QuickSave);
+        ui.quickload |= on(Action::QuickLoad);
         ui.sound_toggle |= on(Action::SoundToggle);
         ui.music_toggle |= on(Action::MusicToggle);
         ui.quit |= on(Action::Quit);

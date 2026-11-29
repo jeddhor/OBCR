@@ -67,12 +67,13 @@ pub const K_001: Fix =
     Fix { number: 1, label: "KEEP HEAT SENSOR ON LOAD", about: "A LOADED GAME KEEPS THE SENSOR" };
 
 /// K-004: an opened door-look wall (an animated wall in its open state)
-/// blocks `CheckLine`, so shots and enemy sight stop at it although the
-/// player walks through (docs/re/DELTA_SPEC.md; GitHub issue #12).
+/// blocks `CheckLine` and `ProjectileTryMove`, so shots, projectiles and
+/// enemy sight stop at it although the player walks through
+/// (docs/re/DELTA_SPEC.md; GitHub issues #12 and #22).
 pub const K_004: Fix = Fix {
     number: 4,
     label: "SEE THROUGH OPEN DOOR WALLS",
-    about: "SHOTS AND SIGHT PASS OPEN WALL DOORS",
+    about: "SHOTS, FLAMES, GRENADES AND SIGHT PASS OPEN DOOR WALLS",
 };
 
 /// K-002: items are picked up only when they are ahead of the view
@@ -89,21 +90,28 @@ pub const K_002: Fix = Fix {
 pub const K_003: Fix =
     Fix { number: 3, label: "KEEP WEAPON ON PICKUP", about: "SWITCH ONLY TO A NEW WEAPON" };
 
+/// K-007: a swamp creature that resurfaces after a dive chases at 12 times
+/// its spawn speed (the dive's 0x600, tripled by `FirstSighting`); the fix
+/// gives it the speed of its first sighting (docs/re/DELTA_SPEC.md; GitHub
+/// issue #19).
+pub const K_007: Fix =
+    Fix { number: 7, label: "SLOW SWAMP CREATURES", about: "NO RACING ABOUT AFTER RESURFACING" };
+
 /// Every fix, in menu order.
-pub const ALL: &[&Fix] = &[&K_001, &K_002, &K_003, &K_004];
+pub const ALL: &[&Fix] = &[&K_001, &K_002, &K_003, &K_004, &K_007];
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const T: Fix = Fix { number: 7, label: "TEST", about: "TEST" };
+    const T: Fix = Fix { number: 9, label: "TEST", about: "TEST" };
 
     #[test]
     fn bits_follow_quirk_numbers() {
         let mut f = Fixes::ORIGINAL;
         assert!(!f.on(&T));
         f.set(&T, true);
-        assert_eq!((f.0, T.id()), (1 << 7, "K-007".to_owned()));
+        assert_eq!((f.0, T.id()), (1 << 9, "K-009".to_owned()));
         f.set(&T, false);
         assert_eq!(f, Fixes::ORIGINAL);
     }

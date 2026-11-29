@@ -138,7 +138,9 @@ Seeded 2026-11-02 from the initial survey.
 ### Q-018 — What do generators and tremors do?
 - **Evidence**: toggle strings; manual tip "Booby traps or spontaneous human combustion?"
 - **Approach**: find the toggle code and all readers of the flags; observe in game.
-- **Status**: OPEN
+- **Generators: answered (2026-11-28).** Turning them off only switches to the darker palette. The flag's only reader is the floppy release's debug sparkle; AI and sight are unaffected (GAMEFLOW.md §3, CONFIRMED).
+- **Tremors**: OPEN.
+- **Status**: OPEN (tremors)
 
 ### Q-019 — Multiplayer rules and protocol
 - **Evidence**: D-020.

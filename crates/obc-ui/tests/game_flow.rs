@@ -285,3 +285,114 @@ fn dying_ends_in_the_high_score_entry_then_the_menu() {
     h.tick(&input);
     assert_eq!(h.top(), "menu");
 }
+
+/// One key press (and release) through the screens, then a few tics.
+fn press(h: &mut Harness, code: u8) {
+    let mut i = InputState::default();
+    i.key(code, true, false);
+    h.tick(&i);
+    let mut i = InputState::default();
+    i.key(code, false, false);
+    h.tick(&i);
+    h.idle(4);
+}
+
+const F7: u8 = 0x41;
+
+fn slot_files(dir: &std::path::Path) -> Vec<String> {
+    let mut v: Vec<String> = std::fs::read_dir(dir)
+        .map(|it| it.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect())
+        .unwrap_or_default();
+    v.sort();
+    v
+}
+
+/// Issue #23: QUICK SAVE OWN SLOT writes a separate quicksave, never one of
+/// the ten slots, and QUICK LOAD (F7) brings it back.
+#[test]
+fn own_slot_quicksave_is_separate_and_quickload_restores_it() {
+    let Some(mut h) = Harness::new("quick-own") else {
+        eprintln!("skipped: OBC_DATA_DIR not set");
+        return;
+    };
+    h.settings.game.quicksave_own = true;
+    let g = h.with_ctx(|ctx| Game::new_at(ctx, 2, 6));
+    h.stack.push(Box::new(g));
+    h.idle(120);
+    let mine = h.game().world().clone();
+    h.with_ctx(|ctx| obc_ui::saves::write(ctx, 3, &mine, "MINE")).unwrap();
+    let slot3 = std::fs::read(h.saves.join("svgm3.obcr")).unwrap();
+
+    press(&mut h, sc::F9);
+    assert_eq!(h.game().hud_message(), Some("QUICKSAVED"));
+    assert_eq!(slot_files(&h.saves), ["quicksave.obcr", "svgm3.obcr"], "only the quicksave is new");
+    assert_eq!(std::fs::read(h.saves.join("svgm3.obcr")).unwrap(), slot3, "slot 3 untouched");
+    let (header, saved) =
+        h.with_ctx(|ctx| obc_ui::saves::read(ctx, obc_ui::saves::QUICKSAVE)).unwrap();
+    assert_eq!(header.name, "QUICKSAVE");
+
+    // Play on, then quickload: the saved state comes back.
+    h.idle(200);
+    press(&mut h, F7);
+    assert_eq!(h.top(), "game");
+    let w = h.game().world();
+    assert_eq!(
+        (w.gamestate.mapon, w.gamestate.score, w.gamestate.health),
+        (saved.gamestate.mapon, saved.gamestate.score, saved.gamestate.health)
+    );
+    let (p, q) = (w.plr(), saved.plr());
+    assert_eq!((p.x, p.y, p.angle), (q.x, q.y, q.angle), "back where the quicksave was");
+    let _ = std::fs::remove_dir_all(&h.saves);
+}
+
+/// LAST SLOT (the default) is the original's F9: the slot last saved from
+/// the menu, or NO CURRENT SAVE; F7 loads that slot.
+#[test]
+fn last_slot_quicksave_is_the_originals() {
+    let Some(mut h) = Harness::new("quick-last") else {
+        eprintln!("skipped: OBC_DATA_DIR not set");
+        return;
+    };
+    assert!(!h.settings.game.quicksave_own, "LAST SLOT by default");
+    let g = h.with_ctx(|ctx| Game::new_at(ctx, 2, 6));
+    h.stack.push(Box::new(g));
+    h.idle(120);
+    press(&mut h, sc::F9);
+    assert_eq!(h.game().hud_message(), Some("NO CURRENT SAVE"));
+    assert!(slot_files(&h.saves).is_empty());
+
+    let w = h.game().world().clone();
+    h.with_ctx(|ctx| obc_ui::saves::write(ctx, 2, &w, "MINE")).unwrap();
+    h.settings.game.quicksave_slot = Some(2);
+    h.idle(30);
+    press(&mut h, sc::F9);
+    assert_eq!(h.game().hud_message(), Some("SAVED MINE"));
+    assert_eq!(slot_files(&h.saves), ["svgm2.obcr"], "no separate quicksave");
+    let (_, saved) = h.with_ctx(|ctx| obc_ui::saves::read(ctx, 2)).unwrap();
+    h.idle(200);
+    press(&mut h, F7);
+    let q = saved.plr();
+    let p = h.game().world().plr();
+    assert_eq!((p.x, p.y, p.angle), (q.x, q.y, q.angle), "F7 loaded slot 2");
+    let _ = std::fs::remove_dir_all(&h.saves);
+}
+
+/// QUICK LOAD with nothing to load says so and the game goes on.
+#[test]
+fn quickload_with_nothing_saved_keeps_playing() {
+    let Some(mut h) = Harness::new("quick-none") else {
+        eprintln!("skipped: OBC_DATA_DIR not set");
+        return;
+    };
+    h.settings.game.quicksave_own = true;
+    let g = h.with_ctx(|ctx| Game::new_at(ctx, 2, 6));
+    h.stack.push(Box::new(g));
+    h.idle(120);
+    let before = h.game().world().tic;
+    press(&mut h, F7);
+    assert_eq!(h.top(), "game");
+    assert_eq!(h.game().hud_message(), Some("NO QUICKSAVE"));
+    h.idle(20);
+    assert!(h.game().world().tic > before, "still playing");
+    let _ = std::fs::remove_dir_all(&h.saves);
+}

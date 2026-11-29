@@ -451,6 +451,7 @@ Non-rotating. Stand `0x1F1E`, chase `0x1F2E` (T_Chase, idle sound on the second 
 - Attack: A_Shoot (sound 35/36, plus a hitscan `T_Shoot`), then `A_SlimeThrow` (`2390:1508`) at `0x25DE`: sets `FL_SHOOTABLE` and throws a class-20 slime ball at the player. Then chase `0x250E` with `T_SwampChase` (`2390:1b31`).
 - T_SwampChase: 1 in 20 per think, submerge (`0x24AE`, frames 531→526 back to `0x244E`) with `flags = 0`, `flags2 |= 2`, speed 0x600. Otherwise attack when `CheckLine` and `US_RndT() < tics<<3` (speed set to 0x100), and run away (`SelectRunDir`) whenever closer than 4 tiles.
 - DamageActor ignores damage while it is in a chase state (`0x250E`–`0x255E`).
+- Speed: `FirstSighting` multiplies it by 3 (1e43:1fd1–1fe4, CONFIRMED), so the sighting after a submerge (speed 0x600) gives 0x1200, and the emerged chase states move the creature at that speed until an attack roll sets 0x100 (quirk K-007, DELTA_SPEC; GitHub issue #19).
 - Death `0x256E` is a green splash ending in `A_Remove` (no corpse); sound 0/1; 200 points.
 
 ### 8.13 Fire (class 21)

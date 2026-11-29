@@ -52,6 +52,11 @@ pub struct GameSettings {
     pub nsr250: bool,
     /// `quicksaveslot` (DS:0x420): the slot last saved from the menu, for F9.
     pub quicksave_slot: Option<u8>,
+    /// OPTIONS > QUICK SAVE (issue #23, OBCR's): `false` LAST SLOT, the
+    /// original's F9 into `quicksave_slot`; `true` OWN SLOT, F9 into a
+    /// separate quicksave file that the ten slots never share. QUICK LOAD
+    /// loads whichever F9 writes.
+    pub quicksave_own: bool,
     /// The high-score table (the original keeps it in `CONFIG.DAT`); empty
     /// means the defaults from `COUNT.EXE`.
     pub scores: Vec<Score>,
@@ -104,6 +109,7 @@ impl Default for GameSettings {
             floor_textures: true,
             nsr250: false,
             quicksave_slot: None,
+            quicksave_own: false,
             scores: Vec::new(),
             active_mod: String::new(),
             mod_scores: Default::default(),
@@ -145,6 +151,11 @@ pub struct VideoSettings {
     /// (the same dot as the living), "dimmed", "grey" or "hidden". Drawing
     /// only; Classic and Enhanced alike.
     pub sensor_dead: String,
+    /// Which enemies the heat sensor map shows (issue #20): "original" (only
+    /// those that ran this frame, so dormant enemies in an area the player
+    /// stepped out of vanish, quirk K-006) or "shown" (every enemy in the
+    /// map's window). Drawing only; Classic and Enhanced alike.
+    pub sensor_asleep: String,
     pub window_width: u32,
     pub window_height: u32,
 }
@@ -201,6 +212,7 @@ impl Default for VideoSettings {
             xbrz_hud: false,
             smooth_floors: true,
             sensor_dead: "original".into(),
+            sensor_asleep: "original".into(),
             window_width: 1280,
             window_height: 720,
         }

@@ -178,6 +178,13 @@ Copies 768 bytes into the working palette `gamepal` at 3A9B:0000 (file 0x2DDB0),
 
 `VL_FadeIn` callers pass 3A9B:0000 (the working copy), so they fade into whatever mode was set last. This resolves the "third palette" part of Q-025: it is the generators-off palette.
 
+**What turning the lights off changes** (GitHub issue #18; CONFIRMED by every reference in the export of all 937 functions):
+
+- **The picture only.** Mode 2 is the darker generators-off palette.
+- **The mode itself (DS:0x8F0C)** is read by only two functions: the control panel (`1618:061a`) and `CheckKeys` (`1942:04ea`). Both remember it before a menu or help screen and restore it afterwards.
+- **The generators-off flag (DS:0x3268)** is read only by `A_DebugSparkle` (`2390:1274`). That function acts only when DS:0x3308 is also set, and DS:0x3308 is set only by the floppy release's Alt+T debug key (`30d6:05c4`). The CD release removes both the key and the flag.
+- **Enemy sight and hearing are unaffected.** `SightPlayer`, `CheckSight`, `CheckLine` and the attack code read neither variable: enemies see and hear the player the same with the lights off.
+
 ## 4. Control panel
 
 ### 4.1 Entry: `US_ControlPanel(scancode)` (ghidra 1618:061a) — LIKELY
@@ -369,6 +376,8 @@ The load/save list (items at 3A7E:0000, 46-byte records, item info DS:0x3D6 with
 ### 9.2 QuickSave (F9) — CONFIRMED
 
 `CheckKeys` calls `QuickSave` when F9 is pressed and **game type ≤ 4** (so also in Network games, where the SAVE item itself is inactive). `QuickSave` (1618:1210): `quicksaveslot == −1` → `NO CURRENT SAVE`; outside 0–9 → `UNABLE TO SAVE`; `creat` fails → `CANT SAVE %s`; otherwise `SAVED %s` (shown before writing) and `SaveTheGame`. `quicksaveslot` is written only by the save menu and is **never reset** by new game, load or floor change, so F9 keeps overwriting the same file across floors (the README's "save on the current floor first" is advice, not a rule).
+
+**OBCR's addition, not the original's** (GitHub issue #23): OPTIONS > QUICK SAVE OWN SLOT makes F9 write a separate `quicksave.obcr`, outside the ten slots. A QUICK LOAD key (F7 by default) loads whatever F9 writes. The default, LAST SLOT, is the original's behaviour above, and the original has no quickload.
 
 ### 9.3 AutoSave — CONFIRMED
 

@@ -61,6 +61,7 @@ Some options apply only in **Enhanced** mode. **Classic** always shows the origi
 | Option | Values | What it does |
 |---|---|---|
 | **SENSOR: DEAD** | **ORIGINAL**, DIMMED, GREY, HIDDEN | How the heat sensor map (Tab, once you have the sensor) shows killed enemies. The original draws them as the same red dot as the living. DIMMED draws them dark red, GREY grey, HIDDEN not at all. A tile with a living enemy, or anything else moving, keeps its normal dot. Only the map's drawing changes, in Classic and Enhanced alike. |
+| **SENSOR: ASLEEP** | **ORIGINAL**, SHOWN | Which enemies the heat sensor map shows. The original draws only the enemies the game processed that frame. When you step onto a floor cell of another area (the ceiling-lamp cells in some corridors are one), enemies still asleep in the area you left stop being processed, so their dots vanish until you step back (quirk K-006 in [re/DELTA_SPEC.md](re/DELTA_SPEC.md)). SHOWN draws every enemy in the map's window wherever you stand. Only the map's drawing changes; the enemies themselves behave as in the original. |
 
 ### Controls
 
@@ -68,6 +69,7 @@ Some options apply only in **Enhanced** mode. **Classic** always shows the origi
 |---|---|---|
 | **CONTROL SCHEME** | **MODERN**, ORIGINAL | Modern: WASD, mouse look, Space or E to use. Original: the arrow keys, Alt to sidestep, Space to use, and the original's mouse (the right button runs and walks forward, the middle button uses). Changing the scheme resets the key bindings to that scheme's defaults. |
 | **KEY BINDINGS** | CHANGE... | The bindings screen (below). |
+| **QUICK SAVE** | **LAST SLOT**, OWN SLOT | What QUICK SAVE (F9) saves to, and QUICK LOAD (F7) loads. LAST SLOT is the original's F9: the slot you last saved to from the menu (NO CURRENT SAVE until you have). OWN SLOT keeps a separate quicksave that never touches the ten slots; the LOAD menu lists it as *QuickSave*. QUICK LOAD is OBCR's addition; the original had none. |
 | **ALWAYS RUN** | ON, **OFF** | Run all the time; the run key then walks. |
 | **MOUSE SPEED** | 25 to 400 (**100**) | Mouse turning speed, in percent. |
 | **PAD TURN SPEED** | 25 to 300 (**100**) | Gamepad right-stick turning speed, in percent. |
@@ -106,6 +108,7 @@ The actions, with the default inputs of each scheme:
 | TREMORS | F8 | F8 | — |
 | PAUSE | Pause | Pause | — |
 | QUICK SAVE | F9 | F9 | — |
+| QUICK LOAD | F7 | F7 | — |
 | SOUND, MUSIC | F1, F2 | F1, F2 | — |
 | FLOORS OFF, FLOORS ON | F5, F6 | F5, F6 | — |
 | MENU | Esc | Esc | Start |
@@ -134,7 +137,8 @@ OPTIONS > **GAMEPLAY FIXES** lists fixes for bugs of the original game. Each is 
 | **K-001 KEEP HEAT SENSOR ON LOAD** | Loading a game loses the heat sensor picked up on that floor; the save does not hold it. | A loaded game keeps the sensor. A new floor still starts without it. |
 | **K-002 PICK UP ITEMS UNDERFOOT** | Items are picked up only when they are a little ahead of you, so walking backward onto one never works, and strafing works only when it is slightly in front. | The item in your own cell is picked up too, however you got there. |
 | **K-003 KEEP WEAPON ON PICKUP** | Picking up a weapon switches to it whenever it is at least as good as your best, even one you already have. | Only a weapon you did not have switches; the others give ammunition. |
-| **K-004 SEE THROUGH OPEN DOOR WALLS** | An opened door-look wall still stops shots and the enemies' sight, until you stand in the doorway. | Shots and sight pass any opened animated wall. |
+| **K-004 SEE THROUGH OPEN DOOR WALLS** | An opened door-look wall still stops shots, flames, grenades and the enemies' sight and shots, until you stand in the doorway. | Shots, projectiles and sight pass any opened animated wall, yours and the enemies' alike. |
+| **K-007 SLOW SWAMP CREATURES** | A swamp creature that dives and resurfaces chases at three times the dive's speed, darting about at twelve times its normal speed until it attacks. | It resurfaces at the speed of its first sighting, as before it ever dived. |
 
 ---
 
@@ -227,6 +231,7 @@ xbrz_menus = true
 xbrz_hud = false
 smooth_floors = true     # FLOORS
 sensor_dead = "original" # SENSOR: DEAD: "original", "dimmed", "grey", "hidden"
+sensor_asleep = "original" # SENSOR: ASLEEP: "original", "shown"
 window_width = 1280      # remembered window size
 window_height = 720
 
@@ -261,6 +266,7 @@ floor_textures = true    # F5 / F6
 frame_tics = 2           # FRAME RATE: tics per frame, 1-5 (70, 35, 23, 17, 14 frames a second)
 fixes = 0                # GAMEPLAY FIXES for new games: a bit per quirk number (K-001 is 2, K-002 is 4, ...)
 # quicksave_slot = 3     # the slot F9 saves to (the last one saved from the menu)
+quicksave_own = false    # QUICK SAVE: false LAST SLOT (the original), true OWN SLOT (quicksave.obcr)
 # scores = [...]         # the high-score table
 
 [net]

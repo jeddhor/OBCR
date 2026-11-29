@@ -220,7 +220,7 @@ CalcTics; controlx = controly = 0; `buttonheld = buttonstate`; clear `buttonstat
 
 Identical to `WOLFSRC/WL_AGENT.C:149` except that strafe is `buttonstate[13]` and there is no `victoryflag` test. MOVESCALE 150, BACKMOVESCALE 100, ANGLESCALE 20, strafe angle ±90°. CONFIRMED.
 
-*Thrust*: `thrustspeed += speed`; speed capped at 0xAFFF (MINDIST·2−1); move by `FixedByFrac` of cos/sin; *ClipMove*; tile = position >> 16. Area: `areanumber = plane0 − 0x8C`; only if it differs and is < 22 (0x16), the old `areabyplayer[]` entry is cleared and the new one set (Wolf3D does this through doors). No EXITTILE/`VictoryTile` test. CONFIRMED.
+*Thrust*: `thrustspeed += speed`; speed capped at 0xAFFF (MINDIST·2−1); move by `FixedByFrac` of cos/sin; *ClipMove*; tile = position >> 16. Area: `areanumber = plane0 − 0x8C`; only if it differs and is < 22 (0x16), the old `areabyplayer[]` entry is cleared and the new one set (Wolf3D does this through doors). No EXITTILE/`VictoryTile` test. CONFIRMED. Consequence: floor cells of another area within one room (OBC's ceiling-lamp rows) disconnect the area the player just left, so dormant enemies there stop running and drop off the Map ThermoSensor until the player steps back (DELTA_SPEC K-006, GitHub issue #20).
 
 ### 3.4 T_Player (`208c:1bfb`) and per-frame extras in PlayLoop
 

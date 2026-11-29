@@ -5,6 +5,8 @@
 //!   `actorat`, and he hears every shot (quirk K-005, reproduced).
 //! - #12: an opened door-look wall blocks shots and sight in the original
 //!   (quirk K-004); its opt-in fix lets them through.
+//! - #22: it blocks projectiles too (flames, grenades); the same fix lets
+//!   them through.
 //!
 //! Each is shown on the original map, and again on the reporter's own beta-4
 //! save when it is present (`.local/issues`, never committed).
@@ -19,7 +21,7 @@ use obc_formats::maps::{Compression, MapArchive};
 use obc_sim::actors::check_line;
 use obc_sim::data::GameData;
 use obc_sim::fixes::K_004;
-use obc_sim::world::{NUMBUTTONS, ObjId, TicCmd, World, bt};
+use obc_sim::world::{NUMBUTTONS, ObjId, TicCmd, World, bt, class};
 
 fn data() -> Option<(Arc<GameData>, MapArchive)> {
     let dir = DataDir::open(obc_testdata::data_dir()?).ok()?;
@@ -163,4 +165,60 @@ fn shots_reach_the_enemy_behind_an_open_door_wall_only_when_fixed() {
     };
     assert_eq!(damage(false), 0, "unfixed: shots stop at the wall");
     assert!(damage(true) > 0, "fixed: shots reach the enemy");
+}
+
+/// The furthest cell south that a projectile of `kind`, fired by the player
+/// from (10,47) at the opened wall (10,48), covers with its collision box
+/// (its centre plus OBC's `PROJSIZE`, 0x1000), with the fix on or off. The
+/// box, not the centre, is what meets walls and actors: a grenade that has
+/// passed the wall may explode against the soldier while its centre is still
+/// in the wall's cell. (Flames burn out after about three tiles, so the player
+/// stands next to the wall.)
+fn projectile_reach(kind: u16, fixed: bool) -> i32 {
+    let (mut w, _) = opened_door_scene().unwrap();
+    let p = w.player;
+    let o = w.obj_mut(p);
+    o.y = (47 << 16) | 0x8000;
+    o.tiley = 47;
+    w.pluy = (((47 << 16) | 0x8000) >> 8) as i16;
+    w.fixes.set(&K_004, fixed);
+    match kind {
+        class::FLAME => obc_sim::actors::spawn_player_flame(&mut w, None),
+        _ => obc_sim::actors::spawn_grenade(&mut w, None),
+    }
+    let id = w.lastobj.expect("spawned");
+    assert_eq!(w.obj(id).obclass, kind);
+    let mut reach = (w.obj(id).y + 0x1000) >> 16;
+    for _ in 0..60 {
+        w.frame(&TicCmd::default(), 2);
+        let o = w.obj(id);
+        if o.obclass != kind {
+            break;
+        }
+        // The cells its box reached, the frame it hits something included.
+        reach = reach.max((o.y + 0x1000) >> 16);
+        if o.state == 0 {
+            break;
+        }
+    }
+    reach
+}
+
+#[test]
+fn projectiles_pass_an_open_door_wall_only_when_fixed() {
+    if data().is_none() {
+        eprintln!("SKIPPED: original game data not found (set OBC_DATA_DIR)");
+        return;
+    }
+    for kind in [class::FLAME, class::GRENADE] {
+        let unfixed = projectile_reach(kind, false);
+        let fixed = projectile_reach(kind, true);
+        // A projectile moves before it tests, so its box is stopped inside
+        // the wall's cell (y 48), never beyond it.
+        assert!(
+            unfixed <= 48,
+            "class {kind} unfixed: stops at the wall at y 48 (reached {unfixed})"
+        );
+        assert!(fixed > 48, "class {kind} fixed: passes the wall (reached {fixed})");
+    }
 }

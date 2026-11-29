@@ -519,6 +519,9 @@ pub fn spawn_patrol(w: &mut World, which: u16, x: u16, y: u16, dir: u16, hover: 
     w.set_actorat(ti(m.tilex), ti(m.tiley), Occ::Obj(n));
 }
 
+/// `SpawnSwamp`'s speed (also what its attack roll sets in `T_SwampChase`).
+const SWAMP_SPAWN_SPEED: i32 = 0x100;
+
 /// Special spawners for classes 13, 14, 16, 17, 22, 23 (ghidra 2390:0911,
 /// 0f20, 0fdc, 0f7e, 103a, 1094). CONFIRMED (docs/re/ACTORS.md §6.4).
 ///
@@ -538,7 +541,7 @@ pub fn spawn_special(w: &mut World, class: u16, x: u16, y: u16) {
         class::RED_GIANT => (st::GIANT_STAND, 0x300, 13, dir::NORTH),
         class::FAT_MAN => (st::FAT_STAND, 0x300, 14, dir::NORTH),
         class::MANHOLE => (st::MANHOLE_STAND, 0x300, 16, dir::NORTH),
-        class::SWAMP => (st::SWAMP_SUBMERGED, 0x100, 17, dir::NORTH),
+        class::SWAMP => (st::SWAMP_SUBMERGED, SWAMP_SPAWN_SPEED, 17, dir::NORTH),
         _ => {
             w.emit(SimEvent::Fault(format!("spawn_special: class {class} has no spawner")));
             return;
@@ -1387,9 +1390,7 @@ fn line_cell_clear(w: &World, x: i32, y: i32, frac: i16, step: i16) -> bool {
     if matches!(w.mapspot(x, y, 1), 0x69..=0x6B) {
         return true;
     }
-    if w.fixes.on(&crate::fixes::K_004)
-        && w.anim_wall_at(x, y).is_some_and(|i| matches!(w.animwalls[i].state, 0 | 4))
-    {
+    if open_wall_fixed(w, x, y) {
         return true;
     }
     if value == 0 {
@@ -1402,6 +1403,15 @@ fn line_cell_clear(w: &World, x: i32, y: i32, frac: i16, step: i16) -> bool {
     let intercept = frac.wrapping_sub(step / 2) as u16;
     let position = w.doors.get(door).map_or(0, |d| d.position);
     intercept <= position
+}
+
+/// Quirk K-004's fix: with it on, an animated wall that is open (state 0)
+/// or permanently open (4) is passable to shots, sight and projectiles, as it
+/// is to the player (its open frame stays in `tilemap`, which is what the
+/// original's tests see). Always false with the fix off.
+fn open_wall_fixed(w: &World, x: i32, y: i32) -> bool {
+    w.fixes.on(&crate::fixes::K_004)
+        && w.anim_wall_at(x, y).is_some_and(|i| matches!(w.animwalls[i].state, 0 | 4))
 }
 
 /// `CheckSight` (ghidra 1e43:1d35). No delta from `WOLFSRC/WL_STATE.C`
@@ -1536,12 +1546,19 @@ pub fn first_sighting(w: &mut World, id: ObjId) {
     if let Some(s) = state {
         w.new_state(id, s);
     }
+    // Quirk K-007's fix: a swamp creature resurfacing after a dive (speed
+    // 0x600) would chase at 0x1200; with the fix it takes the speed its first
+    // sighting gives, its spawn speed 0x100 x 3. No random number is drawn.
+    let slow_swamp = cls == class::SWAMP && w.fixes.on(&crate::fixes::K_007);
     let o = w.obj_mut(id);
     if mult != 0 {
         o.speed = o.speed.wrapping_mul(mult);
     }
     if let Some(s) = set_speed {
         o.speed = s;
+    }
+    if slow_swamp {
+        o.speed = SWAMP_SPAWN_SPEED * 3;
     }
     if o.distance < 0 {
         o.distance = 0;
@@ -2324,9 +2341,15 @@ pub fn a_manhole_cover(w: &mut World, id: ObjId) {
 // ---------------------------------------------------------------------------
 
 /// `ProjectileTryMove(ob, &hitx, &hity)` (ghidra 2390:0006): scans the tiles
-/// covered by a `PROJSIZE` box (y outer); fails on any `tilemap` value, a
-/// wall/door mark or a shootable object. Returns the last tile scanned (as
-/// bytes, like the original). The network team test is not ported.
+/// covered by a `PROJSIZE` box (y outer); fails on any `tilemap` value
+/// (`CMP byte [BX+0x6AAA],0` at 2390:0080, CONFIRMED), a wall/door mark or a
+/// shootable object. Returns the last tile scanned (as bytes, like the
+/// original). The network team test is not ported.
+///
+/// An opened door-look wall keeps its open frame in `tilemap`, so it stops
+/// every projectile (flames, grenades, enemy shots) although the player walks
+/// through: part of quirk K-004. With its fix on, the open wall's `tilemap`
+/// value is passed over; its `actorat` is still tested (empty when open).
 #[doc(alias = "ProjectileTryMove")]
 fn projectile_try_move(w: &World, id: ObjId) -> (bool, u8, u8) {
     let o = w.obj(id);
@@ -2340,7 +2363,7 @@ fn projectile_try_move(w: &World, id: ObjId) -> (bool, u8, u8) {
         for x in xl..=xh {
             hx = x as u8;
             hy = y as u8;
-            if w.tile(x, y) != 0 {
+            if w.tile(x, y) != 0 && !open_wall_fixed(w, x, y) {
                 return (false, hx, hy);
             }
             match w.actorat(x, y) {
@@ -2368,7 +2391,8 @@ fn projectile_try_move(w: &World, id: ObjId) -> (bool, u8, u8) {
 /// Port of `WOLFSRC/WL_ACT2.C` `T_Projectile`, rewritten by OBC (CONFIRMED,
 /// docs/re/ACTORS.md §10.1): blocked flames ignite, grenades splash and blast
 /// (`GrenadeSplash`, explosion tile effects), slime splashes; a projectile
-/// within 0xC000 of its `target` hits it (grenades splash first: quirk K-7).
+/// within 0xC000 of its `target` hits it (grenades splash first, as the
+/// original does).
 #[doc(alias = "T_Projectile")]
 pub fn t_projectile(w: &mut World, id: ObjId) {
     let o = *w.obj(id);
@@ -2490,7 +2514,7 @@ pub fn t_projectile(w: &mut World, id: ObjId) {
 
 /// `GrenadeSplash(dmg, ob)` (ghidra 2f4d:116e): every shootable actor whose
 /// `actorat` tile is in `[tx-2, tx+2) × [ty-2, ty+2)` around the grenade's
-/// position takes `100 - (|Δtilex| + |Δtiley|)` (quirk K-003: asymmetric box,
+/// position takes `100 - (|Δtilex| + |Δtiley|)` (an original quirk: asymmetric box,
 /// `dmg` ignored); only network games hurt the player (`dmg / 2`). CONFIRMED.
 ///
 /// CD release (cd:307f:000c, CD_RELEASE.md §3.4): actors take

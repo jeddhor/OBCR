@@ -629,10 +629,13 @@ impl LineInput {
 }
 
 /// LOAD GAME / SAVE GAME slot list (GAMEFLOW §9.1): ten slots, the last is
-/// AutoSave (loadable, not writable from the menu).
+/// AutoSave (loadable, not writable from the menu). LOAD also lists OBCR's
+/// separate quicksave when there is one (QUICK SAVE OWN SLOT, issue #23).
 pub struct SlotMenu {
     world: Option<Box<World>>,
     slots: Vec<Option<obc_sim::save::SaveHeader>>,
+    /// The quicksave's header (loading only), shown as an eleventh row.
+    quick: Option<obc_sim::save::SaveHeader>,
     cur: usize,
     editing: Option<LineInput>,
     error: Option<(String, u32)>,
@@ -642,19 +645,36 @@ impl SlotMenu {
     /// `world` set: save it; otherwise load.
     fn new(ctx: &Ctx, world: Option<Box<World>>) -> Self {
         let slots = saves::list(ctx);
+        let quick = if world.is_none() { saves::quick_header(ctx) } else { None };
         let cur = if world.is_some() {
             ctx.settings.game.quicksave_slot.map_or(0, usize::from).min(saves::AUTOSAVE - 1)
         } else {
             slots.iter().position(Option::is_some).unwrap_or(0)
         };
-        Self { world, slots, cur, editing: None, error: None }
+        Self { world, slots, quick, cur, editing: None, error: None }
     }
 
     fn saving(&self) -> bool {
         self.world.is_some()
     }
 
+    /// Rows shown: the ten slots, and the quicksave when loading one.
+    fn rows(&self) -> usize {
+        saves::SLOTS + usize::from(self.quick.is_some())
+    }
+
+    /// Whether row `i` holds a game to load.
+    fn filled(&self, i: usize) -> bool {
+        if i == saves::QUICKSAVE { self.quick.is_some() } else { self.slots[i].is_some() }
+    }
+
     fn label(&self, i: usize) -> String {
+        if i == saves::QUICKSAVE {
+            return self.quick.as_ref().map_or_else(
+                || "QuickSave".into(),
+                |h| format!("QuickSave  FLOOR {}", h.mapon + 1),
+            );
+        }
         match &self.slots[i] {
             Some(h) if i == saves::AUTOSAVE => format!("AutoSave  FLOOR {}", h.mapon + 1),
             Some(h) => format!("{}  FLOOR {}", h.name, h.mapon + 1),
@@ -715,7 +735,7 @@ impl Screen for SlotMenu {
         if back(input) {
             return Transition::Pop;
         }
-        let last = if self.saving() { saves::AUTOSAVE - 1 } else { saves::AUTOSAVE };
+        let last = if self.saving() { saves::AUTOSAVE - 1 } else { self.rows() - 1 };
         if input.pressed(sc::UP) || input.pad_pressed(pad::DPAD_UP) {
             self.cur = if self.cur == 0 { last } else { self.cur - 1 };
             play_digi(ctx, MOVE_SOUND);
@@ -736,7 +756,7 @@ impl Screen for SlotMenu {
             }
             self.editing = Some(LineInput { text, max: saves::NAME_MAX });
             ctx.requests.text_input = Some(true);
-        } else if self.slots[self.cur].is_some() {
+        } else if self.filled(self.cur) {
             return match saves::read(ctx, self.cur) {
                 Ok((_, w)) => {
                     ctx.audio.send(AudioCommand::StopMusic);
@@ -761,8 +781,10 @@ impl Screen for SlotMenu {
         let title: &[u8] = if self.saving() { b"SAVE GAME" } else { b"LOAD GAME" };
         let tw = text_width(font, title);
         draw_text(out.layer, font, title, 160 - tw / 2, 4, hi);
-        for i in 0..saves::SLOTS {
-            let y = 24 + 17 * i as i32;
+        // Eleven rows (with the quicksave) sit a little closer.
+        let step = if self.rows() > saves::SLOTS { 15 } else { 17 };
+        for i in 0..self.rows() {
+            let y = 24 + step * i as i32;
             let inactive = self.saving() && i == saves::AUTOSAVE;
             let c = if inactive {
                 dim
@@ -1026,6 +1048,7 @@ enum Opt {
     XbrzHud,
     Controls,
     KeyBindings,
+    QuickSave,
     AlwaysRun,
     Mouse,
     PadTurn,
@@ -1038,10 +1061,11 @@ enum Opt {
     Channels,
     Effects,
     Sensor,
+    SensorAsleep,
     Fixes,
 }
 
-const OPTS: [Opt; 27] = [
+const OPTS: [Opt; 29] = [
     Opt::Display,
     Opt::Scale,
     Opt::Aspect,
@@ -1056,6 +1080,7 @@ const OPTS: [Opt; 27] = [
     Opt::XbrzHud,
     Opt::Controls,
     Opt::KeyBindings,
+    Opt::QuickSave,
     Opt::AlwaysRun,
     Opt::Mouse,
     Opt::PadTurn,
@@ -1068,6 +1093,7 @@ const OPTS: [Opt; 27] = [
     Opt::Channels,
     Opt::Effects,
     Opt::Sensor,
+    Opt::SensorAsleep,
     Opt::Fixes,
 ];
 
@@ -1099,7 +1125,9 @@ impl Opt {
             Opt::XbrzMenus => "XBRZ FOR MENUS AND PICTURES",
             Opt::XbrzHud => "XBRZ SMOOTHS THE STATUS BAR",
             Opt::Sensor => "DEAD ENEMIES ON THE MAP",
+            Opt::SensorAsleep => "ENEMIES THE MAP MISSES",
             Opt::Fixes => "FIXES FOR ORIGINAL BUGS",
+            Opt::QuickSave => "OWN SLOT: SEPARATE QUICKSAVE",
             _ => "",
         }
     }
@@ -1134,6 +1162,7 @@ impl Options {
             Opt::XbrzHud => "XBRZ STATUS BAR",
             Opt::Controls => "CONTROL SCHEME",
             Opt::KeyBindings => "KEY BINDINGS",
+            Opt::QuickSave => "QUICK SAVE",
             Opt::AlwaysRun => "ALWAYS RUN",
             Opt::Mouse => "MOUSE SPEED",
             Opt::PadTurn => "PAD TURN SPEED",
@@ -1146,6 +1175,7 @@ impl Options {
             Opt::Channels => "SOUND VOICES",
             Opt::Effects => "SOUND EFFECTS",
             Opt::Sensor => "SENSOR: DEAD",
+            Opt::SensorAsleep => "SENSOR: ASLEEP",
             Opt::Fixes => "GAMEPLAY FIXES",
         }
     }
@@ -1176,6 +1206,7 @@ impl Options {
             Opt::XbrzHud => on(s.video.xbrz_hud),
             Opt::Controls => s.input.profile.to_uppercase(),
             Opt::KeyBindings => "CHANGE...".into(),
+            Opt::QuickSave => if s.game.quicksave_own { "OWN SLOT" } else { "LAST SLOT" }.into(),
             Opt::AlwaysRun => on(s.input.always_run),
             Opt::Mouse => pct(s.input.mouse_sensitivity),
             Opt::PadTurn => pct(s.input.gamepad_turn_speed),
@@ -1201,6 +1232,7 @@ impl Options {
                 _ => "DIGITIZED".into(),
             },
             Opt::Sensor => s.video.sensor_dead.to_uppercase(),
+            Opt::SensorAsleep => s.video.sensor_asleep.to_uppercase(),
             Opt::Fixes => {
                 let on = obc_sim::fixes::ALL.iter().filter(|f| s.game.fixes.on(f)).count();
                 if on == 0 { "ORIGINAL".into() } else { format!("{on} ON") }
@@ -1259,10 +1291,15 @@ impl Options {
                 s.input.bindings = crate::bindings::Bindings::defaults(&s.input.profile);
             }
             Opt::KeyBindings | Opt::Fixes => {}
+            Opt::QuickSave => s.game.quicksave_own = !s.game.quicksave_own,
             Opt::Sensor => {
                 let all = ["original", "dimmed", "grey", "hidden"];
                 let cur = all.iter().position(|e| *e == s.video.sensor_dead).unwrap_or(0) as i32;
                 s.video.sensor_dead = all[(cur + d).rem_euclid(4) as usize].into();
+            }
+            Opt::SensorAsleep => {
+                s.video.sensor_asleep =
+                    if s.video.sensor_asleep == "shown" { "original" } else { "shown" }.into();
             }
             Opt::AlwaysRun => s.input.always_run = !s.input.always_run,
             Opt::Mouse => step(&mut s.input.mouse_sensitivity, 0.25, 4.0, 0.25),
@@ -1748,7 +1785,9 @@ mod tests {
         for o in [Opt::Textures, Opt::XbrzMenus, Opt::XbrzHud, Opt::Floors, Opt::Scale] {
             assert!(o.enhanced_only(), "{o:?}");
         }
-        for o in [Opt::Smooth, Opt::Display, Opt::Sensor, Opt::Fixes, Opt::Fullscreen] {
+        for o in
+            [Opt::Smooth, Opt::Display, Opt::Sensor, Opt::SensorAsleep, Opt::Fixes, Opt::Fullscreen]
+        {
             assert!(!o.enhanced_only(), "{o:?}");
         }
         let mut s = crate::settings::Settings::default();
@@ -1864,7 +1903,7 @@ mod tests {
                 assert!(text_width(font, text.as_bytes()) <= max, "{o:?}: {text:?} too wide");
             }
         }
-        for v in ["DIMMED", "GREY", "HIDDEN", "ORIGINAL"] {
+        for v in ["DIMMED", "GREY", "HIDDEN", "ORIGINAL", "SHOWN"] {
             assert!(text_width(font, v.as_bytes()) <= 124);
         }
     }

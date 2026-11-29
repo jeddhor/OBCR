@@ -49,6 +49,8 @@ pub enum Action {
     Tremors,
     Pause,
     QuickSave,
+    /// OBCR's: loads what QUICK SAVE writes (issue #23).
+    QuickLoad,
     SoundToggle,
     MusicToggle,
     FloorsOn,
@@ -58,7 +60,7 @@ pub enum Action {
 }
 
 /// Display order, with labels.
-pub const ACTIONS: [(Action, &str); 33] = [
+pub const ACTIONS: [(Action, &str); 34] = [
     (Action::Forward, "FORWARD"),
     (Action::Back, "BACKWARD"),
     (Action::TurnLeft, "TURN LEFT"),
@@ -86,6 +88,7 @@ pub const ACTIONS: [(Action, &str); 33] = [
     (Action::Tremors, "TREMORS"),
     (Action::Pause, "PAUSE"),
     (Action::QuickSave, "QUICK SAVE"),
+    (Action::QuickLoad, "QUICK LOAD"),
     (Action::SoundToggle, "SOUND"),
     (Action::MusicToggle, "MUSIC"),
     (Action::FloorsOn, "FLOORS ON"),
@@ -389,6 +392,7 @@ impl Bindings {
         const F2: u8 = 0x3C;
         const F5: u8 = 0x3F;
         const F6: u8 = 0x40;
+        const F7: u8 = 0x41;
         const F8: u8 = 0x42;
         let modern = scheme != "original";
         let mut m: BTreeMap<Action, Vec<Bind>> = BTreeMap::new();
@@ -454,6 +458,7 @@ impl Bindings {
         set(A::Tremors, &[Key(F8)]);
         set(A::Pause, &[Key(sc::PAUSE)]);
         set(A::QuickSave, &[Key(sc::F9)]);
+        set(A::QuickLoad, &[Key(F7)]);
         set(A::SoundToggle, &[Key(sc::F1)]);
         set(A::MusicToggle, &[Key(F2)]);
         // CheckKeys (1942:0666, 1942:0688): F5 floormode 0 (off), F6 2 (on).
