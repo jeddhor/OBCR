@@ -2381,7 +2381,8 @@ fn projectile_try_move(w: &World, id: ObjId) -> (bool, u8, u8) {
 /// Port of `WOLFSRC/WL_ACT2.C` `T_Projectile`, rewritten by OBC (CONFIRMED,
 /// docs/re/ACTORS.md §10.1): blocked flames ignite, grenades splash and blast
 /// (`GrenadeSplash`, explosion tile effects), slime splashes; a projectile
-/// within 0xC000 of its `target` hits it (grenades splash first: quirk K-7).
+/// within 0xC000 of its `target` hits it (grenades splash first, as the
+/// original does).
 #[doc(alias = "T_Projectile")]
 pub fn t_projectile(w: &mut World, id: ObjId) {
     let o = *w.obj(id);
@@ -2503,7 +2504,7 @@ pub fn t_projectile(w: &mut World, id: ObjId) {
 
 /// `GrenadeSplash(dmg, ob)` (ghidra 2f4d:116e): every shootable actor whose
 /// `actorat` tile is in `[tx-2, tx+2) × [ty-2, ty+2)` around the grenade's
-/// position takes `100 - (|Δtilex| + |Δtiley|)` (quirk K-003: asymmetric box,
+/// position takes `100 - (|Δtilex| + |Δtiley|)` (an original quirk: asymmetric box,
 /// `dmg` ignored); only network games hurt the player (`dmg / 2`). CONFIRMED.
 ///
 /// CD release (cd:307f:000c, CD_RELEASE.md §3.4): actors take
