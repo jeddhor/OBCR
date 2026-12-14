@@ -69,6 +69,10 @@ pub struct SpriteRef {
     pub rotate: u8,
     /// Facing angle in degrees (`dirangle[dir]`, or `angle` for grenades).
     pub facing: i32,
+    /// Drawn size in percent of the original (Enhanced HUMAN SCALE, issue
+    /// #29): the sprite shrinks about its bottom row, so it still stands on
+    /// the floor. 0 or 100 is the original size; Classic ignores it.
+    pub scale: u8,
 }
 
 /// The two-part player weapon.
@@ -170,8 +174,12 @@ struct Scaler {
 
 impl Scaler {
     fn build(height: i32, view_height: i32) -> Self {
+        Self::build_at(height, (view_height - height) / 2)
+    }
+
+    /// A scaler for `height` rows whose first row is at `toppix`.
+    fn build_at(height: i32, toppix: i32) -> Self {
         let step = (i64::from(height) << 16) / 64;
-        let toppix = (view_height - height) / 2;
         let mut fix: i64 = 0;
         let mut rows = [(0, 0); 64];
         let mut width = [0; 65];
@@ -1165,7 +1173,7 @@ impl View3D {
     }
 
     /// `DrawScaleds` list: visible statics and actors, sorted far to near.
-    fn visible_sprites(&self, scene: &Scene, ray: &Ray) -> Vec<(i32, i32, u16)> {
+    fn visible_sprites(&self, scene: &Scene, ray: &Ray) -> Vec<(i32, i32, u16, u8)> {
         let mut vis = Vec::new();
         for s in scene.sprites {
             if self.cfg.is_classic() && vis.len() >= MAXVISIBLE - 1 {
@@ -1214,7 +1222,9 @@ impl View3D {
             } else {
                 s.shape
             };
-            vis.push((viewx, height, shape));
+            // HUMAN SCALE is an Enhanced option; Classic stays pixel-exact.
+            let pct = if self.cfg.is_classic() || s.scale == 0 { 100 } else { s.scale.min(100) };
+            vis.push((viewx, height, shape, pct));
         }
         vis.sort_by_key(|v| v.1);
         vis
@@ -1232,12 +1242,13 @@ impl View3D {
         fb: &mut Framebuffer,
         x0: i32,
         y0: i32,
-        vis: &[(i32, i32, u16)],
+        vis: &[(i32, i32, u16, u8)],
         scene: &Scene,
         tex: &dyn Textures,
     ) {
-        for &(viewx, height, shape) in vis {
-            self.scale_shape(fb, x0, y0, viewx, shape, height, tex, self.shade_for(height, scene));
+        for &(viewx, height, shape, pct) in vis {
+            let shade = self.shade_for(height, scene);
+            self.scale_shape(fb, x0, y0, viewx, shape, height, pct, tex, shade);
         }
     }
 
@@ -1251,6 +1262,7 @@ impl View3D {
         xcenter: i32,
         shape: u16,
         height: i32,
+        pct: u8,
         tex: &dyn Textures,
         shade: u8,
     ) {
@@ -1259,7 +1271,19 @@ impl View3D {
         if scale == 0 || (self.cfg.is_classic() && scale > self.maxscale) {
             return;
         }
-        let sc = self.scaler(scale.min(self.maxscale));
+        let full = self.scaler(scale.min(self.maxscale));
+        // A smaller sprite (HUMAN SCALE) keeps the full one's bottom row, so
+        // it stands on the same floor; clipping against walls still uses
+        // the sprite's distance (`height`), which does not change.
+        let small;
+        let sc = if pct < 100 {
+            let (top, bottom) = (full.rows[0].0, full.rows[63].1);
+            let h = ((bottom - top) * i32::from(pct) / 100).max(1);
+            small = Scaler::build_at(h, bottom - h);
+            &small
+        } else {
+            full
+        };
         let vw = self.w as i32;
         if self.hires > 1
             && let Some(hi) = tex.sprite_hi(shape)
@@ -2165,6 +2189,103 @@ mod tests {
             assert!(row(&still).iter().any(|&p| p > 40), "angle {angle}: the block is in view");
             assert_eq!(row(&still), row(&moving), "angle {angle}: the texture runs the same way");
         }
+    }
+
+    /// A sprite that fills its whole 64x64 square with colour 7 (full-bright,
+    /// never shaded), on flat walls of colour 20.
+    struct BlockSprite {
+        wall: Vec<u8>,
+        shape: Shape,
+    }
+
+    impl Textures for BlockSprite {
+        fn wall(&self, _: u16) -> Option<&[u8]> {
+            Some(&self.wall)
+        }
+        fn sprite(&self, index: u16) -> Option<&Shape> {
+            (index == 1).then_some(&self.shape)
+        }
+    }
+
+    /// The rows and columns where colour 7 (the sprite) was drawn.
+    fn sprite_box(fb: &Framebuffer) -> Option<(usize, usize, usize, usize)> {
+        let mut b: Option<(usize, usize, usize, usize)> = None;
+        for y in 0..fb.height {
+            for x in 0..fb.width {
+                if fb.get(x, y) == 7 {
+                    let (x0, y0, x1, y1) = b.unwrap_or((x, y, x, y));
+                    b = Some((x0.min(x), y0.min(y), x1.max(x), y1.max(y)));
+                }
+            }
+        }
+        b
+    }
+
+    /// Issue #29: HUMAN SCALE draws a sprite smaller about its bottom row in
+    /// Enhanced, so it still stands on the floor; Classic ignores it.
+    #[test]
+    fn human_scale_shrinks_a_sprite_onto_the_floor_in_enhanced_only() {
+        let tex = BlockSprite {
+            wall: vec![20u8; 4096],
+            shape: Shape::from_indexed(&vec![7u8; 4096], 0xFF),
+        };
+        let table = build_shade_table(false);
+        let frame = |cfg: ViewConfig, scale: u8| {
+            let (tiles, info, plane0) = room();
+            let sprite = SpriteRef {
+                x: (35 << 16) + 0x8000,
+                y: (32 << 16) + 0x8000,
+                tile_x: 35,
+                tile_y: 32,
+                shape: 1,
+                is_static: false,
+                rotate: 0,
+                facing: 0,
+                scale,
+            };
+            let mut v = View3D::new(cfg);
+            let mut fb = Framebuffer::new(cfg.width, cfg.height());
+            let scene = Scene {
+                tiles: &tiles,
+                info: &info,
+                plane0: &plane0,
+                doors: &[],
+                pwall_pos: 0,
+                floor: FloorParams {
+                    mode: 0,
+                    cc: 81,
+                    fc: 116,
+                    rc: 46,
+                    rlim: 33,
+                    rf: 65,
+                    fl: 78,
+                    quad: 0x7600,
+                    sets: [(81, 82); 10],
+                },
+                shade_table: &table,
+                shade_bias: 0,
+                player_x: (32 << 16) + 0x8000,
+                player_y: (32 << 16) + 0x8000,
+                player_angle: 0,
+                player_fine_angle: None,
+                sprites: std::slice::from_ref(&sprite),
+                weapon: None,
+                smooth_floors: false,
+            };
+            fb.begin_frame();
+            v.render(&mut fb, 0, 0, &scene, &tex);
+            sprite_box(&fb).expect("the sprite is drawn")
+        };
+        let enhanced = ViewConfig { viewsize: 18, k: 3, width: 1200 };
+        let (full, small) = (frame(enhanced, 100), frame(enhanced, 80));
+        let (fh, sh) = (full.3 - full.1 + 1, small.3 - small.1 + 1);
+        let (fw, sw) = (full.2 - full.0 + 1, small.2 - small.0 + 1);
+        assert_eq!(full.3, small.3, "the bottom row stays on the floor");
+        assert!((sh * 100).abs_diff(fh * 80) <= 100 * 2, "height {sh} of {fh}");
+        assert!((sw * 100).abs_diff(fw * 80) <= 100 * 3, "width {sw} of {fw}");
+        assert_eq!(frame(enhanced, 0), full, "0 means the original size");
+        let classic = ViewConfig::classic(18);
+        assert_eq!(frame(classic, 80), frame(classic, 100), "Classic ignores it");
     }
 
     /// Lower-half pixels left with the background's floor colours (115–127).

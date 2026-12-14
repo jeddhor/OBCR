@@ -1044,6 +1044,7 @@ enum Opt {
     FrameRate,
     Textures,
     Floors,
+    HumanScale,
     XbrzMenus,
     XbrzHud,
     Controls,
@@ -1065,7 +1066,7 @@ enum Opt {
     Fixes,
 }
 
-const OPTS: [Opt; 29] = [
+const OPTS: [Opt; 30] = [
     Opt::Display,
     Opt::Scale,
     Opt::Aspect,
@@ -1076,6 +1077,7 @@ const OPTS: [Opt; 29] = [
     Opt::FrameRate,
     Opt::Textures,
     Opt::Floors,
+    Opt::HumanScale,
     Opt::XbrzMenus,
     Opt::XbrzHud,
     Opt::Controls,
@@ -1108,6 +1110,7 @@ impl Opt {
                 | Opt::Interpolate
                 | Opt::Textures
                 | Opt::Floors
+                | Opt::HumanScale
                 | Opt::XbrzMenus
                 | Opt::XbrzHud
         )
@@ -1122,6 +1125,7 @@ impl Opt {
             Opt::Interpolate => "MOVEMENT DRAWN SMOOTHLY",
             Opt::Textures => "XBRZ ROUNDS OFF TEXTURES",
             Opt::Floors => "STEADY FLOORS AND CEILINGS",
+            Opt::HumanScale => "SMALLER SOLDIERS AND ALLIES",
             Opt::XbrzMenus => "XBRZ FOR MENUS AND PICTURES",
             Opt::XbrzHud => "XBRZ SMOOTHS THE STATUS BAR",
             Opt::Sensor => "DEAD ENEMIES ON THE MAP",
@@ -1158,6 +1162,7 @@ impl Options {
             Opt::FrameRate => "FRAME RATE",
             Opt::Textures => "TEXTURES",
             Opt::Floors => "FLOORS",
+            Opt::HumanScale => "HUMAN SCALE",
             Opt::XbrzMenus => "XBRZ MENUS",
             Opt::XbrzHud => "XBRZ STATUS BAR",
             Opt::Controls => "CONTROL SCHEME",
@@ -1202,6 +1207,7 @@ impl Options {
                 _ => "SHARP PIXELS".into(),
             },
             Opt::Floors => if s.video.smooth_floors { "SMOOTH" } else { "ORIGINAL" }.into(),
+            Opt::HumanScale => if s.video.human_scale == "80" { "80%" } else { "ORIGINAL" }.into(),
             Opt::XbrzMenus => on(s.video.xbrz_menus),
             Opt::XbrzHud => on(s.video.xbrz_hud),
             Opt::Controls => s.input.profile.to_uppercase(),
@@ -1282,6 +1288,10 @@ impl Options {
                 s.video.xbrz = all[(cur + d).rem_euclid(all.len() as i32) as usize];
             }
             Opt::Floors => s.video.smooth_floors = !s.video.smooth_floors,
+            Opt::HumanScale => {
+                s.video.human_scale =
+                    if s.video.human_scale == "80" { "original" } else { "80" }.into();
+            }
             Opt::XbrzMenus => s.video.xbrz_menus = !s.video.xbrz_menus,
             Opt::XbrzHud => s.video.xbrz_hud = !s.video.xbrz_hud,
             Opt::Controls => {
@@ -1803,7 +1813,9 @@ mod tests {
     /// Issue #6: the xBRZ options act only in Enhanced, and the menu says so.
     #[test]
     fn enhanced_only_options_are_marked() {
-        for o in [Opt::Textures, Opt::XbrzMenus, Opt::XbrzHud, Opt::Floors, Opt::Scale] {
+        for o in
+            [Opt::Textures, Opt::XbrzMenus, Opt::XbrzHud, Opt::Floors, Opt::Scale, Opt::HumanScale]
+        {
             assert!(o.enhanced_only(), "{o:?}");
         }
         for o in

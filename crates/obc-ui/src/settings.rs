@@ -156,6 +156,10 @@ pub struct VideoSettings {
     /// stepped out of vanish, quirk K-006) or "shown" (every enemy in the
     /// map's window). Drawing only; Classic and Enhanced alike.
     pub sensor_asleep: String,
+    /// HUMAN SCALE (issue #29), Enhanced only: "original" or "80" (allies,
+    /// soldiers and black suits drawn at 80%, standing on the floor).
+    /// Drawing only.
+    pub human_scale: String,
     pub window_width: u32,
     pub window_height: u32,
 }
@@ -213,6 +217,7 @@ impl Default for VideoSettings {
             smooth_floors: true,
             sensor_dead: "original".into(),
             sensor_asleep: "original".into(),
+            human_scale: "original".into(),
             window_width: 1280,
             window_height: 720,
         }
