@@ -1507,16 +1507,16 @@ impl Screen for GameplayFixes {
         // Each fix takes two lines: its name, then its quirk number and
         // state. The selected fix's description is at the bottom (issue #16:
         // everything on one line overflowed the box).
-        let line = i32::from(font.height).max(8) + 1;
-        let first = self.cur.saturating_sub(FIX_ROWS - 1).min(all.len().saturating_sub(FIX_ROWS));
+        let FixLayout { line, rows, help_y } = fix_layout(font);
+        let first = fix_first_row(self.cur, rows, all.len());
         if first > 0 {
-            draw_text(out.layer, font, b"^", 300, 24, dim);
+            draw_text(out.layer, font, b"^", 300, FIX_TOP, dim);
         }
-        if first + FIX_ROWS < all.len() {
-            draw_text(out.layer, font, b"v", 300, 24 + FIX_ROWS as i32 * 2 * line - line, dim);
+        if first + rows < all.len() {
+            draw_text(out.layer, font, b"v", 300, FIX_TOP + rows as i32 * 2 * line - line, dim);
         }
-        for (i, f) in all.iter().enumerate().skip(first).take(FIX_ROWS) {
-            let y = 24 + (i - first) as i32 * 2 * line;
+        for (i, f) in all.iter().enumerate().skip(first).take(rows) {
+            let y = FIX_TOP + (i - first) as i32 * 2 * line;
             let sel = i == self.cur;
             let label = fit(font, f.label, FIX_TEXT_WIDTH);
             draw_text(out.layer, font, label.as_bytes(), 20, y, if sel { hi } else { fg });
@@ -1524,15 +1524,36 @@ impl Screen for GameplayFixes {
             let state = fix_state(f, on);
             draw_text(out.layer, font, state.as_bytes(), 32, y + line, if on { hi } else { dim });
         }
-        let help_y = 196 - 3 * line - 2;
         for (k, text) in fix_help(font, all[self.cur]).iter().enumerate() {
             draw_text(out.layer, font, text.as_bytes(), 20, help_y + k as i32 * line, dim);
         }
     }
 }
 
-/// Fixes shown at once on GAMEPLAY FIXES.
-const FIX_ROWS: usize = 5;
+/// Where GAMEPLAY FIXES' list starts.
+const FIX_TOP: i32 = 24;
+
+/// GAMEPLAY FIXES' layout in a font: its line height, how many fixes fit
+/// between the title and the help lines (two lines each), and where the
+/// three help lines start. Issue #30: the number of rows comes from the
+/// font's real height, so the list never runs into the help.
+struct FixLayout {
+    line: i32,
+    rows: usize,
+    help_y: i32,
+}
+
+fn fix_layout(font: &obc_formats::vgagraph::Font) -> FixLayout {
+    let line = i32::from(font.height).max(8) + 1;
+    let help_y = 196 - 3 * line - 2;
+    let rows = ((help_y - FIX_TOP) / (2 * line)).max(1) as usize;
+    FixLayout { line, rows, help_y }
+}
+
+/// The first fix shown, so that the selected one is on screen.
+fn fix_first_row(cur: usize, rows: usize, count: usize) -> usize {
+    cur.saturating_sub(rows - 1).min(count.saturating_sub(rows))
+}
 /// The width text may use inside the box (x 20 to 300).
 const FIX_TEXT_WIDTH: i32 = 280;
 
@@ -1860,6 +1881,15 @@ mod tests {
                     smooth_floors: false,
                 };
                 screen.draw(&a, &mut out);
+                // Issue #30: the list stays above the help lines. Clear the
+                // help lines' band and redraw nothing else: whatever is left
+                // between the list's last row and the help belongs to the list.
+                let FixLayout { line, rows, help_y } = fix_layout(font);
+                let shown = rows.min(obc_sim::fixes::ALL.len()) as i32;
+                assert!(
+                    FIX_TOP + shown * 2 * line <= help_y,
+                    "{shown} rows of {line} reach the help at {help_y}"
+                );
                 for y in 0..200 {
                     for x in 0..320 {
                         let inside = (8..312).contains(&x) && (4..196).contains(&y);
