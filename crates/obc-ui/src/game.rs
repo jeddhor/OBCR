@@ -205,7 +205,10 @@ impl Game {
             hud: Hud::default(),
             controls: Controls::default(),
             view: None,
-            buffers: SceneBuffers::default(),
+            buffers: SceneBuffers {
+                human_scale: crate::scene::human_scale_percent(&ctx.settings.video.human_scale),
+                ..SceneBuffers::default()
+            },
             splats: Vec::new(),
             shade: [build_shade_table(false), build_shade_table(true)],
             phase: Phase::FadeIn(0),
@@ -706,6 +709,8 @@ impl Screen for Game {
             self.sound.set_channels(ctx.settings.audio.channels);
             self.sensor_dead.clone_from(&ctx.settings.video.sensor_dead);
             self.sensor_asleep = ctx.settings.video.sensor_asleep == "shown";
+            self.buffers.human_scale =
+                crate::scene::human_scale_percent(&ctx.settings.video.human_scale);
             self.sound.effects = crate::sound::Effects::from_setting(&ctx.settings.audio.effects);
             self.start_music(ctx);
         }

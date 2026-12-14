@@ -53,6 +53,7 @@ Some options apply only in **Enhanced** mode. **Classic** always shows the origi
 |---|---|---|
 | **TEXTURES** | SHARP PIXELS, XBRZ 2X to XBRZ 6X (**4X**) | Enhanced: SHARP PIXELS draws the original texels, blocky as in DOS (with FLOORS SMOOTH, floors stay steady and sharp). XBRZ upscales walls, doors, floors, ceilings, enemies, items and the hand weapon with xBRZ, which rounds off blocky texels while keeping edges sharp. The upscaling works on palette indices, so shading, damage and bonus flashes, fades and the generators-off darkness still work as in the original. Textures are built when first needed, about 0.2 MB each at 4X and 0.4 MB at 6X. |
 | **FLOORS** | **SMOOTH**, ORIGINAL | Enhanced: SMOOTH draws floors and ceilings in true perspective, continuous across tiles, with the light fading smoothly with distance. ORIGINAL keeps the original's look: each tile drawn separately, the texture pasted flat on screen, a grout line between tiles and one brightness per tile. |
+| **HUMAN SCALE** | **ORIGINAL**, 80% | Enhanced: 80% draws allies, soldiers (with their disguises on a stool, crouching, on a toilet and playing dead) and men in black suits at 80% of the original size, still standing on the floor, so they no longer tower over you. Bosses, rats, the saucer and the swamp creatures keep their size. Drawing only: aiming and being hit are unchanged. |
 | **XBRZ MENUS** | **ON**, OFF | Enhanced: upscales the menus, the title and story pictures, the animated sequences and movies, and the help and score pages, at the resolution multiple (up to 6X). |
 | **XBRZ STATUS BAR** | ON, **OFF** | Enhanced: upscales the in-game status bar and overlays too. Off by default: xBRZ distorts its small lettering. |
 
@@ -231,6 +232,7 @@ xbrz = 4                 # TEXTURES: 0 (original) or 2..6
 xbrz_menus = true
 xbrz_hud = false
 smooth_floors = true     # FLOORS
+human_scale = "original" # HUMAN SCALE: "original", "80" (Enhanced only)
 sensor_dead = "original" # SENSOR: DEAD: "original", "dimmed", "grey", "hidden"
 sensor_asleep = "original" # SENSOR: ASLEEP: "original", "shown"
 window_width = 1280      # remembered window size
