@@ -2031,6 +2031,78 @@ mod tests {
         }
     }
 
+    /// Issue #27, quirk K-008: pass C draws only the nearest see-through
+    /// tile of each column and then ends the column (`1d2a:0500` and
+    /// `1d2a:0318` jump to `nextpix` at `1d2a:0399`; CONFIRMED). Looking
+    /// through one see-through tile at another, the far one is not drawn;
+    /// from inside the near tile's cell, the ray starts past it and the far
+    /// one is. OBCR draws it as the original does.
+    #[test]
+    fn only_the_nearest_see_through_tile_is_drawn_as_in_the_original() {
+        // Page 9: transparent but for its outer columns (an open frame);
+        // page 19: solid colour 60. The room's walls are page 4 (flat 20).
+        let mut pages = vec![vec![20u8; 4096]; 32];
+        for c in 0..64 {
+            for r in 0..64 {
+                pages[9][c * 64 + r] = if (4..=59).contains(&c) { 0xFF } else { 50 };
+                pages[19][c * 64 + r] = 60;
+            }
+        }
+        let tex = ColumnTex { pages };
+        let table = build_shade_table(false);
+        let centre = |px: i32| {
+            let (mut tiles, mut info, plane0) = room();
+            // Two centre-plane see-through tiles east of the player.
+            for (x, t) in [(34usize, 10u8), (38, 20)] {
+                tiles[x * 64 + 32] = t;
+                info[32 * 64 + x] = 103;
+            }
+            let cfg = ViewConfig::classic(18);
+            let mut v = View3D::new(cfg);
+            let mut fb = Framebuffer::new(cfg.width, cfg.height());
+            let scene = Scene {
+                tiles: &tiles,
+                info: &info,
+                plane0: &plane0,
+                doors: &[],
+                pwall_pos: 0,
+                floor: FloorParams {
+                    mode: 0,
+                    cc: 81,
+                    fc: 116,
+                    rc: 46,
+                    rlim: 33,
+                    rf: 65,
+                    fl: 78,
+                    quad: 0x7600,
+                    sets: [(81, 82); 10],
+                },
+                shade_table: &table,
+                shade_bias: 0,
+                player_x: px,
+                player_y: (32 << 16) + 0x8000,
+                player_angle: 0,
+                player_fine_angle: None,
+                sprites: &[],
+                weapon: None,
+                smooth_floors: false,
+            };
+            fb.begin_frame();
+            v.render(&mut fb, 0, 0, &scene, &tex);
+            fb.get(fb.width / 2, fb.height / 2)
+        };
+        // From behind the near tile: its transparent middle shows the room's
+        // far wall, not the far see-through tile.
+        let behind = centre((32 << 16) + 0x8000);
+        // From inside the near tile's cell: the far tile is drawn.
+        let inside = centre((34 << 16) + 0x8000);
+        assert!(behind <= 20, "behind: the far wall shows through ({behind})");
+        assert!(
+            inside > 20 && inside <= 60,
+            "inside: the far see-through tile is drawn ({inside})"
+        );
+    }
+
     /// Issue #17: a push wall that starts moving (`pwall_pos` 0) looks
     /// exactly like the wall it was, on east, west, north and south faces,
     /// as `HitVertPWall`/`HitHorizPWall` draw it.
