@@ -97,8 +97,19 @@ pub const K_003: Fix =
 pub const K_007: Fix =
     Fix { number: 7, label: "SLOW SWAMP CREATURES", about: "NO RACING ABOUT AFTER RESURFACING" };
 
+/// K-009: an ally chooses a target with `CheckLineBetween(ally, enemy)` but
+/// its shot lands only if `CheckLineBetween(enemy, ally)` passes, and the test
+/// is not symmetric, so it can fire for ever at an enemy it cannot hit
+/// (docs/re/DELTA_SPEC.md; GitHub issue #28). The fix makes it choose only
+/// targets that pass both.
+pub const K_009: Fix = Fix {
+    number: 9,
+    label: "ALLIES AIM ONLY AT REACHABLE",
+    about: "NO ENDLESS FIRE AT TARGETS THEIR SHOTS CANNOT HIT",
+};
+
 /// Every fix, in menu order.
-pub const ALL: &[&Fix] = &[&K_001, &K_002, &K_003, &K_004, &K_007];
+pub const ALL: &[&Fix] = &[&K_001, &K_002, &K_003, &K_004, &K_007, &K_009];
 
 #[cfg(test)]
 mod tests {

@@ -139,6 +139,7 @@ OPTIONS > **GAMEPLAY FIXES** lists fixes for bugs of the original game. Each is 
 | **K-003 KEEP WEAPON ON PICKUP** | Picking up a weapon switches to it whenever it is at least as good as your best, even one you already have. | Only a weapon you did not have switches; the others give ammunition. |
 | **K-004 SEE THROUGH OPEN DOOR WALLS** | An opened door-look wall still stops shots, flames, grenades and the enemies' sight and shots, until you stand in the doorway. | Shots, projectiles and sight pass any opened animated wall, yours and the enemies' alike. |
 | **K-007 SLOW SWAMP CREATURES** | A swamp creature that dives and resurfaces chases at three times the dive's speed, darting about at twelve times its normal speed until it attacks. | It resurfaces at the speed of its first sighting, as before it ever dived. |
+| **K-009 ALLIES AIM ONLY AT REACHABLE** | An ally picks a target its line of sight reaches, but its shot only lands if the line back from the target is clear too, and the two can differ: it may fire for ever at an enemy it never hits. | Allies pick only targets their shots can reach. |
 
 ---
 
