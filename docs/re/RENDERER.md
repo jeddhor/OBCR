@@ -275,7 +275,7 @@ Pass C (`DS:0xC3D0 = 1`) re-traces every column through the same tiles (CONFIRME
 - A tile whose `plane1` low byte is **0x68 or 0x69** is drawn as a normal wall on its boundary (`HitVertWall`/`HitHorizWall`, `tilehit = tilemap` value).
 - **0x67, 0x6A, 0x6B** are drawn on the tile's centre plane through the door path. If the `tilemap` value has bit 7 the door-position test applies; otherwise there is none, `HitVertDoor`/`HitHorizDoor` use `doornum = 99` ("not a door"), `texture = (intercept >> 4) & 0xFC0` and `page = tilehit − 1`.
 - Any other tile: continue if `spotvis` is set (the ray passed it in pass B), otherwise stop the column without drawing.
-- After drawing, the column ends. So only the nearest see-through tile per column is drawn, over the walls and sprites of pass B, with 0xFF texels transparent.
+- After drawing, the column ends (`JMP` to `nextpix` at `1d2a:0399`). So only the nearest see-through tile per column is drawn, over the walls and sprites of pass B, with 0xFF texels transparent. A see-through tile behind another is therefore not drawn at all: quirk K-008 in DELTA_SPEC.md (GitHub issue #27).
 - **K (quirk)**: if such a centre-plane tile is also an open door, the "continue" path jumps back into the pass-A/B loop (`1d2a:02d7`/`0353`), which then draws the next solid wall over the sprites. LIKELY rare in the maps; to be checked.
 
 ### 4.5 Distance-shade table (`DS:0xC2CA`, 256 bytes)
