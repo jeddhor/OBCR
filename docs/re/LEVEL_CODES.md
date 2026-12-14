@@ -417,6 +417,13 @@ The visual readings in the last column are HYPOTHESIS; the code behaviour is as 
   - The vacated cells' plane 0 becomes `area + 140`, which the floor renderer reads as floor code `area − 4` (RENDERER.md §3.2): they can show a different floor and ceiling from their neighbours. CONFIRMED (code); visible in issue #3's screenshots.
   - Maps use rows and columns of push walls as partitions between open rooms (map 8: x = 12, y = 2–4; (13, 6), (14, 6) between a room and a hall), so a pushed wall can come to rest as a free-standing block. Original behaviour, not a port bug (issue #3).
 - Push walls are immune to explosions (§4.8).
+- **Floor 14 (slot 13): the two-cell rule seals a ThermoSensor.** GitHub issue #26.
+  - **The layout.** The wall row y = 7 (code 22) between two corridors has two push walls side by side, at (59,7) and (60,7). Behind them lies a closed corridor y = 6, x 54–60. A two-cell alcove runs north from it at x = 59 (y 3–4), with a Map ThermoSensor (plane 1 = 85) at (59,3).
+  - **Pushing (59,7) north from (59,8)** moves the wall to (59,5), the mouth of the alcove, where it rests without a marker. The sensor is shut in for good.
+  - **Pushing (60,7) north** stops after one cell at (60,6), because (60,5) is solid. That leaves a dead-end pocket: (59,7) cannot be pushed west either, since (58,7) is solid.
+  - **Floppy release:** push walls are immune to explosions, so the sensor is unreachable whichever wall is pushed. This is an oversight in the original map. CONFIRMED from the map data and the push rules above; the MAPTEMP data are the same in both releases (CD_RELEASE.md §1).
+  - **CD release:** a grenade destroys a push wall that still carries its 98 marker (CD_RELEASE.md §3.6). Blowing up (59,7) instead of pushing it opens the corridor with the alcove free. A wall that has been pushed rests without a marker and survives grenades.
+  - OBCR's push walls follow these rules. A beta-7 save of the reporter's (CD) shows exactly the original's outcome: tile 22 at (59,5), no marker, and the alcove (59,3)–(59,4) closed behind it.
 
 ### 4.8 Explosions and wall attributes (89, 98, 125)
 
