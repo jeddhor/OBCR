@@ -329,9 +329,38 @@ fn door_wait(w: &mut World, id: ObjId) -> bool {
     true
 }
 
-/// `speed * tics` (`LXMUL@` with `tics` zero-extended).
+/// `speed * tics` (`LXMUL@` with `tics` zero-extended). Halved for a
+/// soldier in the dark under K-010 ([`darkness_hinders`]).
 fn move_amount(w: &World, id: ObjId) -> i32 {
-    w.obj(id).speed.wrapping_mul(i32::from(w.tics as u16))
+    let mv = w.obj(id).speed.wrapping_mul(i32::from(w.tics as u16));
+    if darkness_hinders(w, id) { mv / 2 } else { mv }
+}
+
+/// The classes the dark hinders under K-010: the ordinary soldiers (green
+/// fatigues on foot, on a stool, crouching, on a toilet, prone; the black
+/// suit; the red vest). Rats, giant rats, saucer drones and swamp creatures
+/// are not hindered, nor are the bosses (the trench-coat boss, the gunner,
+/// the red giant, the sewer fat man), fires, projectiles or allies
+/// (docs/re/ACTORS.md §5).
+const DARKNESS_CLASSES: [u16; 7] = [
+    class::SOLDIER,
+    class::STOOL,
+    class::CROUCH,
+    class::TOILET,
+    class::PRONE,
+    class::BLACK_SUIT,
+    class::RED_VEST,
+];
+
+/// OBCR's optional K-010 (GitHub issue #31; not in the original, where the
+/// lights only change the palette, docs/re/GAMEFLOW.md §3): with the fix on
+/// and the lights off (palette mode 2: the generator switch, or a tremor),
+/// an ordinary soldier hits a quarter less often and moves at half speed.
+/// No random number is added or removed.
+pub fn darkness_hinders(w: &World, id: ObjId) -> bool {
+    w.lighting == 2
+        && w.fixes.on(&crate::fixes::K_010)
+        && DARKNESS_CLASSES.contains(&w.obj(id).obclass)
 }
 
 // ---------------------------------------------------------------------------
@@ -2153,8 +2182,12 @@ pub fn t_shoot(w: &mut World, id: ObjId) {
     let p = *w.plr();
     let dist = tile_dist(&o, &p);
     let step = if o.flags & fl::VISABLE != 0 { dist << 4 } else { dist << 3 };
-    let hitchance: i16 =
+    let mut hitchance: i16 =
         if w.thrustspeed >= 6000 { 160i16.wrapping_sub(step) } else { 256i16.wrapping_sub(step) };
+    // K-010 (OBCR's option): a quarter less in the dark. Same roll below.
+    if hitchance > 0 && darkness_hinders(w, id) {
+        hitchance -= hitchance / 4;
+    }
     // US_RndT (2390:25c5): hit roll.
     if w.rnd() >= hitchance {
         return;

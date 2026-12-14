@@ -97,8 +97,18 @@ pub const K_003: Fix =
 pub const K_007: Fix =
     Fix { number: 7, label: "SLOW SWAMP CREATURES", about: "NO RACING ABOUT AFTER RESURFACING" };
 
+/// K-010: turning the lights off changes nothing but the picture
+/// (docs/re/GAMEFLOW.md §3). OBCR's optional addition (GitHub issue #31):
+/// with the lights off, ordinary soldiers hit a quarter less often and move
+/// at half speed (`actors::darkness_hinders`).
+pub const K_010: Fix = Fix {
+    number: 10,
+    label: "DARKNESS HIDES YOU",
+    about: "LIGHTS OFF: SOLDIERS AIM WORSE AND MOVE SLOWER",
+};
+
 /// Every fix, in menu order.
-pub const ALL: &[&Fix] = &[&K_001, &K_002, &K_003, &K_004, &K_007];
+pub const ALL: &[&Fix] = &[&K_001, &K_002, &K_003, &K_004, &K_007, &K_010];
 
 #[cfg(test)]
 mod tests {

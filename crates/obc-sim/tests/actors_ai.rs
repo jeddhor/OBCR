@@ -691,3 +691,68 @@ fn the_swamp_creature_stays_slow_after_resurfacing_with_k007() {
     assert!(moved <= 0x300, "emerged, it moves at most 0x300 a tic: {moved:#x}");
     assert!(moved > 0, "it still moves");
 }
+
+/// Issue #31 (K-010, OBCR's optional rule): with the fix on and the lights
+/// off, an ordinary soldier moves half as far per tic and hits a quarter
+/// less often; a rat is unaffected, and so is everything with the lights on
+/// or the fix off.
+#[test]
+fn darkness_hinders_only_soldiers_with_k010_and_the_lights_off() {
+    use obc_sim::fixes::{Fixes, K_010};
+    let base = world_or_skip!();
+    let setups: [(bool, u8, &str); 4] = [
+        (false, 1, "off, lit"),
+        (false, 2, "off, dark"),
+        (true, 1, "on, lit"),
+        (true, 2, "on, dark"),
+    ];
+
+    // Movement: one T_Path tic of a patrolling soldier (which 1) and rat (0),
+    // heading east from the middle of an open floor.
+    let moved = |which: u16, fix: bool, lighting: u8| {
+        let mut w = base.clone();
+        w.fixes = if fix { Fixes(1 << K_010.number) } else { Fixes::ORIGINAL };
+        w.lighting = lighting;
+        put_player(&mut w, 2, 2, 0);
+        actors::spawn_patrol(&mut w, which, 30, 30, 0, false);
+        let id = last(&w);
+        let x0 = w.obj(id).x;
+        actors::t_path(&mut w, id);
+        w.obj(id).x - x0
+    };
+    let soldier: Vec<i32> = setups.iter().map(|&(f, l, _)| moved(1, f, l)).collect();
+    let rat: Vec<i32> = setups.iter().map(|&(f, l, _)| moved(0, f, l)).collect();
+    assert!(soldier[0] > 0, "the soldier patrols: {soldier:?}");
+    assert_eq!(&soldier[..3], &[soldier[0]; 3], "unchanged unless fix on and dark");
+    assert_eq!(soldier[3], soldier[0] / 2, "half speed in the dark: {soldier:?}");
+    assert_eq!(rat, vec![rat[0]; 4], "rats are exempt: {rat:?}");
+
+    // Aim: T_Shoot from every point of the random table, a black-suit
+    // gunman (which 9) three tiles from the player in plain view.
+    let hits = |fix: bool, lighting: u8| -> Vec<bool> {
+        (0..=255u8)
+            .map(|i| {
+                let mut w = base.clone();
+                w.fixes = if fix { Fixes(1 << K_010.number) } else { Fixes::ORIGINAL };
+                w.lighting = lighting;
+                w.gamestate.health = 100;
+                put_player(&mut w, 20, 20, 0);
+                actors::spawn_stand(&mut w, 9, 23, 20, 2);
+                let id = last(&w);
+                w.rng.index = i;
+                let before = (w.gamestate.health, w.gamestate.armor);
+                actors::t_shoot(&mut w, id);
+                (w.gamestate.health, w.gamestate.armor) != before
+            })
+            .collect()
+    };
+    let lit_off = hits(false, 1);
+    let n = |v: &[bool]| v.iter().filter(|&&h| h).count();
+    assert!(n(&lit_off) > 100, "the gunman hits often in plain view: {}", n(&lit_off));
+    assert_eq!(hits(true, 1), lit_off, "lit: unchanged with the fix");
+    assert_eq!(hits(false, 2), lit_off, "dark without the fix: unchanged");
+    let dark_on = hits(true, 2);
+    assert!(dark_on.iter().zip(&lit_off).all(|(&d, &l)| !d || l), "no hit is gained");
+    let (a, b) = (n(&dark_on) as f64, n(&lit_off) as f64);
+    assert!(a / b > 0.6 && a / b < 0.9, "about three quarters of the hits: {a} of {b}");
+}

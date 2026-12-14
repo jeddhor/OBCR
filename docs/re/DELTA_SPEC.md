@@ -254,6 +254,12 @@ Template:
 - **Evidence**: pass C dispatch at `1d2a:0577`–`0589` (x pass) and `1d2a:05db`–`05ed` (y pass). The centre-plane path ends with `HitVertDoor`/`HitHorizDoor` and `JMP 0x1000:d639` at `1d2a:0505`, the boundary path with `HitVertWall` and `JMP 0x1000:d639` at `1d2a:031d`. `d639` is `nextpix` (`1d2a:0399`: `pixx + 1`, next column). CONFIRMED.
 - **OBCR handling**: Classic and Enhanced draw it as the original (`View3D` pass C breaks at the first hit). Test: `view3d::tests::only_the_nearest_see_through_tile_is_drawn_as_in_the_original`. A fix for Enhanced would draw the see-through tiles of a column back to front (farthest first); it has not been made.
 
+### K-010 — Turning the lights off changes nothing but the picture
+- **Class**: gameplay  **Status**: PRESERVED; optional rule with flag `K_010` (OPTIONS > GAMEPLAY FIXES, DARKNESS HIDES YOU, off by default)
+- **Behavior**: The generator switch (tiles 0x5F/0x60) and a tremor's random blackout set palette mode 2, the darker palette, and the generators-off flag DS:0x3268. Nothing in sight, hearing, aim or movement reads either: the darkness is only seen. The manual says nothing of it. GitHub issues #18 (the question) and #31 (a request to give it gameplay).
+- **Evidence**: GAMEFLOW.md §3 (every reader of DS:0x8F0C and DS:0x3268 in the export of all functions). CONFIRMED.
+- **OBCR handling**: Classic and Enhanced as the original. With `K_010`, OBCR's own addition rather than a fix: while the lights are off (`World::lighting == 2`), the ordinary soldiers (classes 4, 8–12 and 15: green fatigues standing, patrolling, on a stool, crouching, on a toilet or prone; the black suit; the red vest) hit with three quarters of the original's chance in `T_Shoot` and move at half speed in `T_Path` and `T_Chase`. Rats, giant rats, saucer drones, swamp creatures, the bosses (trench-coat boss, gunner, red giant, sewer fat man), fires and allies are unaffected. No random number is added or removed. Test: `darkness_hinders_only_soldiers_with_k010_and_the_lights_off` (`crates/obc-sim/tests/actors_ai.rs`).
+
 ### K-009 — Allies fire for ever at an enemy their shots cannot reach
 - **Class**: gameplay  **Status**: PRESERVED (proposed; an opt-in fix is the owner's decision)
 - **Behavior**: In Disperse/Attack mode the two halves of an ally's attack test the line of sight in opposite directions:
