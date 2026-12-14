@@ -253,3 +253,18 @@ Template:
 - **Behavior**: Pass C draws the first see-through tile its ray meets in a column, then ends that column. Looking through one see-through tile (an open door-look wall, a window, a grille) at another, the far one is not drawn: the far wall shows through the near one's transparent texels instead. Standing inside the near tile's cell, the ray starts past it, so the far one appears; walking back and forth through the doorway makes it appear and vanish. GitHub issue #27: floor 15, looking west from (57,60) through the open door-look wall at (56,60) at the one in front of the toilet at (46,60).
 - **Evidence**: pass C dispatch at `1d2a:0577`–`0589` (x pass) and `1d2a:05db`–`05ed` (y pass). The centre-plane path ends with `HitVertDoor`/`HitHorizDoor` and `JMP 0x1000:d639` at `1d2a:0505`, the boundary path with `HitVertWall` and `JMP 0x1000:d639` at `1d2a:031d`. `d639` is `nextpix` (`1d2a:0399`: `pixx + 1`, next column). CONFIRMED.
 - **OBCR handling**: Classic and Enhanced draw it as the original (`View3D` pass C breaks at the first hit). Test: `view3d::tests::only_the_nearest_see_through_tile_is_drawn_as_in_the_original`. A fix for Enhanced would draw the see-through tiles of a column back to front (farthest first); it has not been made.
+
+### K-009 — Allies fire for ever at an enemy their shots cannot reach
+- **Class**: gameplay  **Status**: PRESERVED (proposed; an opt-in fix is the owner's decision)
+- **Behavior**: In Disperse/Attack mode the two halves of an ally's attack test the line of sight in opposite directions:
+  - `T_Ally` takes as its target the first shootable enemy in list order for which `CheckLineBetween(ally, enemy)` passes, and rolls `T_Chase`'s attack chance.
+  - `T_AllyShoot` plays the fire sound, then returns without damage unless `CheckLineBetween(allytarget, ally)` passes.
+  - `CheckLineBetween` is not symmetric: it takes the second actor's position as `x >> 8` but the first's as the low word of its `x`/`y`, the fraction inside its tile (ALLIES.md §4.3). Reversing the actors therefore traces a different, skewed ray.
+
+  When the forward ray is clear and the reversed one meets a wall, the ally keeps choosing that enemy and keeps firing, and no shot lands. The enemy is never hurt or woken. If neither moves, it goes on for ever. GitHub issue #28. In the reporter's floor-15 save, an ally one tile south of a motionless saucer (speed 0) at (52,44) fires at it 436 times in 6,000 frames: the reversed ray strays into column 53 and hits the wall at (53,44).
+- **Evidence**:
+  - `CheckLineBetween` (2634:0412): the second argument's `x`/`y` are read as longs and shifted right 8 (2634:041a–043d); the first's are read as the low word only (2634:0452–045e). CONFIRMED.
+  - `T_Ally` (2634:07b8) pushes the candidate, then the ally, before the call at 2634:0823: `CheckLineBetween(ally, candidate)`. CONFIRMED.
+  - `T_AllyShoot` (2634:0214) pushes the ally (SI), then `allytarget` (DS:0xCDE5), before the call at 2634:028b: `CheckLineBetween(allytarget, ally)`. CONFIRMED.
+  - OBCR's port matches. Traced in OBCR with the reporter's save; not observed in DOSBox-X.
+- **OBCR handling**: Preserved in Classic and Enhanced. A possible opt-in fix would test the same line in both places, so an ally picks only targets its shots can reach. Tests: `crates/obc-sim/src/allies.rs` `the_ally_targets_an_enemy_its_shot_cannot_reach` (the reporter's positions on a synthetic map) and `crates/obc-sim/tests/allies_endless_fire.rs` (the reporter's save, when present).

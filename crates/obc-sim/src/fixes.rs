@@ -104,14 +104,14 @@ pub const ALL: &[&Fix] = &[&K_001, &K_002, &K_003, &K_004, &K_007];
 mod tests {
     use super::*;
 
-    const T: Fix = Fix { number: 9, label: "TEST", about: "TEST" };
+    const T: Fix = Fix { number: 60, label: "TEST", about: "TEST" };
 
     #[test]
     fn bits_follow_quirk_numbers() {
         let mut f = Fixes::ORIGINAL;
         assert!(!f.on(&T));
         f.set(&T, true);
-        assert_eq!((f.0, T.id()), (1 << 9, "K-009".to_owned()));
+        assert_eq!((f.0, T.id()), (1 << 60, "K-060".to_owned()));
         f.set(&T, false);
         assert_eq!(f, Fixes::ORIGINAL);
     }

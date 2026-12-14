@@ -1144,6 +1144,36 @@ mod tests {
         assert_eq!(line_step(i16::MIN, 1), -0x7FFF);
     }
 
+    /// Issue #28 (quirk K-009): `T_Ally` picks its target with
+    /// `CheckLineBetween(ally, enemy)` but `T_AllyShoot` deals damage only if
+    /// `CheckLineBetween(enemy, ally)` passes, and the line is not symmetric
+    /// (the first actor's start point is the low word of its `x`/`y`, §4.3).
+    /// The reporter's floor-15 save: an ally at (0x348000, 0x2DB800), one tile
+    /// south of a saucer at (0x348000, 0x2C8000), with a wall at (53,44). The
+    /// ally's line reaches the saucer; the saucer's line to the ally strays
+    /// into column 53 and hits the wall, so every shot returns before
+    /// `DamageActor`, and the ally fires for ever.
+    #[test]
+    fn the_ally_targets_an_enemy_its_shot_cannot_reach() {
+        let mut w = World::new(
+            std::sync::Arc::new(crate::data::GameData::default()),
+            std::sync::Arc::new(obc_core::trig::Tables::build()),
+        );
+        w.tilemap[53 * MAPSIZE + 44] = 1;
+        let ally = w.player;
+        let saucer = w.get_new_actor().unwrap();
+        for (id, x, y) in [(ally, 0x0034_8000, 0x002D_B800), (saucer, 0x0034_8000, 0x002C_8000)] {
+            let o = w.obj_mut(id);
+            (o.x, o.y) = (x, y);
+            (o.tilex, o.tiley) = ((x >> 16) as u16, (y >> 16) as u16);
+        }
+        assert!(check_line_between(&w, ally, saucer), "T_Ally: the target is in sight");
+        assert!(!check_line_between(&w, saucer, ally), "T_AllyShoot: the shot is blocked");
+        // Without the stray wall both pass: it is the reversed line's skew.
+        w.tilemap[53 * MAPSIZE + 44] = 0;
+        assert!(check_line_between(&w, saucer, ally));
+    }
+
     #[test]
     fn actorat_word_mapping() {
         assert_eq!(actorat_word(Occ::Empty), 0);
