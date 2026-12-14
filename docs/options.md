@@ -141,6 +141,7 @@ OPTIONS > **GAMEPLAY FIXES** lists fixes for bugs of the original game. Each is 
 | **K-004 SEE THROUGH OPEN DOOR WALLS** | An opened door-look wall still stops shots, flames, grenades and the enemies' sight and shots, until you stand in the doorway. | Shots, projectiles and sight pass any opened animated wall, yours and the enemies' alike. |
 | **K-007 SLOW SWAMP CREATURES** | A swamp creature that dives and resurfaces chases at three times the dive's speed, darting about at twelve times its normal speed until it attacks. | It resurfaces at the speed of its first sighting, as before it ever dived. |
 | **K-009 ALLIES AIM ONLY AT REACHABLE** | An ally picks a target its line of sight reaches, but its shot only lands if the line back from the target is clear too, and the two can differ: it may fire for ever at an enemy it never hits. | Allies pick only targets their shots can reach. |
+| **K-010 DARKNESS HIDES YOU** | Turning the lights off (or a tremor's blackout) only darkens the picture. | OBCR's own addition: with the lights off, ordinary soldiers hit a quarter less often and move at half speed. Rats, saucer drones, swamp creatures, the boss and the sub-bosses (gunner, red-vest brute, red giant, sewer fat man) are unaffected. |
 
 ---
 

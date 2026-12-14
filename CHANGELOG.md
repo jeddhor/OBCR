@@ -2,6 +2,18 @@
 
 All notable changes to OBCR. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+Fixes and additions for issues #24–#31. The findings: [docs/ISSUES_M22.md](docs/ISSUES_M22.md).
+
+- **Doors** (#25) open and close at the original's speed: twice as fast as before, so a closing door no longer blocks the doorway for twice as long.
+- **GAMEPLAY FIXES** (#30) fits as many fixes as the font allows and scrolls the rest.
+- **See-through walls** (#27): in Enhanced display, a door or window seen through another (an open doorway) is now drawn. The original draws only the nearest one; Classic keeps that.
+- **K-009 ALLIES AIM ONLY AT REACHABLE** (#28), a new gameplay fix: in the original an ally can pick an enemy its shots never reach and fire at it for ever.
+- **K-010 DARKNESS HIDES YOU** (#31), a new option among the gameplay fixes: with the lights off, ordinary soldiers aim worse and move at half speed. Rats, drones, swamp creatures and the bosses are unaffected. Off by default; the original's light switch only changes the picture.
+- **HUMAN SCALE** (#29), a new Enhanced display option: allies, soldiers and the men in black suits drawn at 80% of their original size, still standing on the floor.
+- The game guide explains the cheats more clearly (#24).
+
 ## 1.0.0-beta.7 — 2026-11-28 (pre-release)
 
 The seventh beta: fixes and additions for issues #18–#23, including a separate quicksave with a quickload key. The findings: [docs/ISSUES_M21.md](docs/ISSUES_M21.md).

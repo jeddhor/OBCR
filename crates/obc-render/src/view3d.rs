@@ -704,7 +704,7 @@ impl View3D {
         fb: &mut Framebuffer,
         x0: i32,
         y0: i32,
-        vis: &[(i32, i32, u16)],
+        vis: &[(i32, i32, u16, u8)],
         scene: &Scene,
         tex: &dyn Textures,
         ray: &Ray,
