@@ -245,6 +245,9 @@ enum Hit {
     },
 }
 
+/// Most see-through tiles drawn in one column in Enhanced (K-008 fixed).
+const MAX_SEE_THROUGH_LAYERS: usize = 8;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Pass {
     /// Visibility only.
@@ -293,6 +296,9 @@ pub struct View3D {
     maxscale: i32,
     wallheight: Vec<i32>,
     see_through: usize,
+    /// Enhanced pass C (quirk K-008 fixed): every see-through hit of each
+    /// column, nearest first, with the ray's x and y step.
+    layers: Vec<Vec<(Hit, i32, i32)>>,
     /// xBRZ factor of the textures this frame (1 = original texels).
     hires: usize,
     /// Tiles a ray passed through this frame.
@@ -315,6 +321,7 @@ impl View3D {
             maxscale: 0,
             wallheight: vec![0; cfg.width],
             see_through: 0,
+            layers: vec![Vec::new(); cfg.width],
             hires: 1,
             spotvis: vec![false; 4096],
         };
@@ -417,7 +424,11 @@ impl View3D {
         self.draw_sprites(fb, x0, y0, &vis, scene, tex);
         if self.see_through > 0 {
             self.trace_pass(fb, x0, y0, scene, tex, &ray, Pass::C);
-            self.draw_sprites(fb, x0, y0, &vis, scene, tex);
+            if classic {
+                self.draw_sprites(fb, x0, y0, &vis, scene, tex);
+            } else {
+                self.draw_see_through_layers(fb, x0, y0, &vis, scene, tex, &ray);
+            }
         }
         if let Some(w) = scene.weapon {
             self.draw_weapon(fb, x0, y0, w, tex);
@@ -573,7 +584,14 @@ impl View3D {
         }
         let mut post = Post { postx: 0, width: 0, page: 0, column: 0, lastside: -1, key: -1 };
         let ft = self.tables.finetangent.clone();
+        // Classic pass C ends a column at its first see-through tile, as the
+        // original does (quirk K-008). Enhanced collects every one and draws
+        // them afterwards, farthest first (`draw_see_through_layers`).
+        let collect = pass == Pass::C && !self.cfg.is_classic();
         for pixx in 0..self.w {
+            if collect {
+                self.layers[pixx].clear();
+            }
             let mut angle = midangle + self.pixelangle[pixx];
             if angle < 0 {
                 angle += FINEANGLES;
@@ -626,6 +644,13 @@ impl View3D {
                 match self.cell(scene, pass, cx, cy, along, step, vert, fromx, fromy) {
                     CellResult::Pass => {}
                     CellResult::Stop => break,
+                    CellResult::Hit(h) if collect => {
+                        let layer = &mut self.layers[pixx];
+                        layer.push((h, xs, ys));
+                        if layer.len() >= MAX_SEE_THROUGH_LAYERS {
+                            break;
+                        }
+                    }
                     CellResult::Hit(h) => {
                         hit = Some(h);
                         break;
@@ -642,7 +667,7 @@ impl View3D {
                     xint = xint.wrapping_add(xstep);
                 }
             }
-            if pass == Pass::A {
+            if pass == Pass::A || collect {
                 continue;
             }
             match hit {
@@ -656,6 +681,48 @@ impl View3D {
         }
         if pass != Pass::A && post.lastside != -1 {
             self.scale_post(fb, x0, y0, &post, tex, scene);
+        }
+    }
+
+    /// Enhanced only (quirk K-008 fixed, issue #27): draws the see-through
+    /// tiles `trace_pass` collected, layer by layer from the farthest, and
+    /// after each layer the sprites again. Every layer of a column paints
+    /// over the ones behind it, and a sprite between two see-through tiles
+    /// shows through the far one's open texels and behind the near one, as
+    /// the original layers its single see-through tile over the sprites.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_see_through_layers(
+        &mut self,
+        fb: &mut Framebuffer,
+        x0: i32,
+        y0: i32,
+        vis: &[(i32, i32, u16)],
+        scene: &Scene,
+        tex: &dyn Textures,
+        ray: &Ray,
+    ) {
+        let depth = self.layers.iter().map(Vec::len).max().unwrap_or(0);
+        for level in (0..depth).rev() {
+            let mut post = Post { postx: 0, width: 0, page: 0, column: 0, lastside: -1, key: -1 };
+            for pixx in 0..self.w {
+                match self.layers[pixx].get(level).copied() {
+                    Some((h, xs, ys)) => {
+                        self.hit(fb, x0, y0, pixx, h, xs, ys, scene, ray, &mut post, tex);
+                    }
+                    // A column without this layer ends the post, so it never
+                    // stretches across the gap.
+                    None if post.lastside != -1 => {
+                        self.scale_post(fb, x0, y0, &post, tex, scene);
+                        post.lastside = -1;
+                        post.key = -1;
+                    }
+                    None => {}
+                }
+            }
+            if post.lastside != -1 {
+                self.scale_post(fb, x0, y0, &post, tex, scene);
+            }
+            self.draw_sprites(fb, x0, y0, vis, scene, tex);
         }
     }
 
@@ -2031,16 +2098,11 @@ mod tests {
         }
     }
 
-    /// Issue #27, quirk K-008: pass C draws only the nearest see-through
-    /// tile of each column and then ends the column (`1d2a:0500` and
-    /// `1d2a:0318` jump to `nextpix` at `1d2a:0399`; CONFIRMED). Looking
-    /// through one see-through tile at another, the far one is not drawn;
-    /// from inside the near tile's cell, the ray starts past it and the far
-    /// one is. OBCR draws it as the original does.
-    #[test]
-    fn only_the_nearest_see_through_tile_is_drawn_as_in_the_original() {
-        // Page 9: transparent but for its outer columns (an open frame);
-        // page 19: solid colour 60. The room's walls are page 4 (flat 20).
+    /// The view's centre pixel looking east along row 32 from `px`, with two
+    /// centre-plane see-through tiles at x 34 (page 9: open but for its outer
+    /// columns) and 38 (page 19: solid colour 60). The room's walls are
+    /// page 4 (flat 20).
+    fn see_through_centre(cfg: ViewConfig, px: i32) -> u8 {
         let mut pages = vec![vec![20u8; 4096]; 32];
         for c in 0..64 {
             for r in 0..64 {
@@ -2050,57 +2112,76 @@ mod tests {
         }
         let tex = ColumnTex { pages };
         let table = build_shade_table(false);
-        let centre = |px: i32| {
-            let (mut tiles, mut info, plane0) = room();
-            // Two centre-plane see-through tiles east of the player.
-            for (x, t) in [(34usize, 10u8), (38, 20)] {
-                tiles[x * 64 + 32] = t;
-                info[32 * 64 + x] = 103;
-            }
-            let cfg = ViewConfig::classic(18);
-            let mut v = View3D::new(cfg);
-            let mut fb = Framebuffer::new(cfg.width, cfg.height());
-            let scene = Scene {
-                tiles: &tiles,
-                info: &info,
-                plane0: &plane0,
-                doors: &[],
-                pwall_pos: 0,
-                floor: FloorParams {
-                    mode: 0,
-                    cc: 81,
-                    fc: 116,
-                    rc: 46,
-                    rlim: 33,
-                    rf: 65,
-                    fl: 78,
-                    quad: 0x7600,
-                    sets: [(81, 82); 10],
-                },
-                shade_table: &table,
-                shade_bias: 0,
-                player_x: px,
-                player_y: (32 << 16) + 0x8000,
-                player_angle: 0,
-                player_fine_angle: None,
-                sprites: &[],
-                weapon: None,
-                smooth_floors: false,
-            };
-            fb.begin_frame();
-            v.render(&mut fb, 0, 0, &scene, &tex);
-            fb.get(fb.width / 2, fb.height / 2)
+        let (mut tiles, mut info, plane0) = room();
+        for (x, t) in [(34usize, 10u8), (38, 20)] {
+            tiles[x * 64 + 32] = t;
+            info[32 * 64 + x] = 103;
+        }
+        let mut v = View3D::new(cfg);
+        let mut fb = Framebuffer::new(cfg.width, cfg.height());
+        let scene = Scene {
+            tiles: &tiles,
+            info: &info,
+            plane0: &plane0,
+            doors: &[],
+            pwall_pos: 0,
+            floor: FloorParams {
+                mode: 0,
+                cc: 81,
+                fc: 116,
+                rc: 46,
+                rlim: 33,
+                rf: 65,
+                fl: 78,
+                quad: 0x7600,
+                sets: [(81, 82); 10],
+            },
+            shade_table: &table,
+            shade_bias: 0,
+            player_x: px,
+            player_y: (32 << 16) + 0x8000,
+            player_angle: 0,
+            player_fine_angle: None,
+            sprites: &[],
+            weapon: None,
+            smooth_floors: false,
         };
+        fb.begin_frame();
+        v.render(&mut fb, 0, 0, &scene, &tex);
+        fb.get(fb.width / 2, fb.height / 2)
+    }
+
+    /// Issue #27, quirk K-008: pass C draws only the nearest see-through
+    /// tile of each column and then ends the column (`1d2a:0500` and
+    /// `1d2a:0318` jump to `nextpix` at `1d2a:0399`; CONFIRMED). Looking
+    /// through one see-through tile at another, the far one is not drawn;
+    /// from inside the near tile's cell, the ray starts past it and the far
+    /// one is. Classic draws it as the original does.
+    #[test]
+    fn only_the_nearest_see_through_tile_is_drawn_as_in_the_original() {
+        let cfg = ViewConfig::classic(18);
         // From behind the near tile: its transparent middle shows the room's
         // far wall, not the far see-through tile.
-        let behind = centre((32 << 16) + 0x8000);
+        let behind = see_through_centre(cfg, (32 << 16) + 0x8000);
         // From inside the near tile's cell: the far tile is drawn.
-        let inside = centre((34 << 16) + 0x8000);
+        let inside = see_through_centre(cfg, (34 << 16) + 0x8000);
         assert!(behind <= 20, "behind: the far wall shows through ({behind})");
         assert!(
             inside > 20 && inside <= 60,
             "inside: the far see-through tile is drawn ({inside})"
         );
+    }
+
+    /// Issue #27, K-008 fixed in Enhanced: every see-through tile of a
+    /// column is drawn, so the far one shows through the near one's open
+    /// middle wherever the player stands.
+    #[test]
+    fn enhanced_draws_every_see_through_tile_of_a_column() {
+        let cfg = ViewConfig { viewsize: 18, k: 3, width: 1200 };
+        for px in [(32 << 16) + 0x8000, (34 << 16) + 0x8000] {
+            let c = see_through_centre(cfg, px);
+            assert!(c > 20 && c <= 60, "from x {:#x}: the far see-through tile is drawn ({c})", px);
+        }
     }
 
     /// Issue #17: a push wall that starts moving (`pwall_pos` 0) looks
