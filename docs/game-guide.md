@@ -243,7 +243,7 @@ The CD release that Steam and GOG sell is a later build of the game than the flo
 
 ## Cheats
 
-The original has a cheat parameter, and OBCR keeps it: start with `obcr --nsr250`. In a single-player game, hold **Alt + Left Shift + B** for `BOGUS MODE`. Then:
+The original has a cheat parameter, and OBCR keeps it: start with `obcr --nsr250` (Setup's menu entry does not pass it: run it from a terminal or add it to a shortcut). In a single-player game, hold **Alt + Left Shift + B**; the game says `BOGUS MODE`. Then **release Left Shift** and use Alt with a letter: with Left Shift still held, as in the original, only B counts.
 
 | Keys | What |
 |---|---|
@@ -253,7 +253,7 @@ The original has a cheat parameter, and OBCR keeps it: start with `obcr --nsr250
 | **Alt+B** | `BEWITCHED`: most enemies freeze until you kill something (floppy version only). |
 | **Alt+W** | Warp: type a floor number. |
 
-A game that has been in bogus mode never enters the high-score table. The original's second, diagnostic parameter is not ported.
+Bogus mode lasts until you start a new game; loading a save made in bogus mode keeps it. A game that has been in bogus mode never enters the high-score table. On the CD release, Alt+B does nothing (the CD build removed it). The original's second, diagnostic parameter (`vfr750hondarc45`) is not ported.
 
 ## The original's own tips
 
