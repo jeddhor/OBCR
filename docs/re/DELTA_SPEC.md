@@ -255,7 +255,7 @@ Template:
 - **OBCR handling**: Classic draws it as the original: `View3D` pass C ends the column at its first hit. Test: `view3d::tests::only_the_nearest_see_through_tile_is_drawn_as_in_the_original`. Enhanced collects up to 8 see-through hits per column and draws them farthest first (`draw_see_through_layers`), redrawing the sprites after each layer, so a sprite between two see-through tiles shows through the far one and sits behind the near one. Test: `view3d::tests::enhanced_draws_every_see_through_tile_of_a_column`.
 
 ### K-009 — Allies fire for ever at an enemy their shots cannot reach
-- **Class**: gameplay  **Status**: PRESERVED (proposed; an opt-in fix is the owner's decision)
+- **Class**: gameplay  **Status**: PRESERVED; FIXED with flag `K_009` (OPTIONS > GAMEPLAY FIXES, ALLIES AIM ONLY AT REACHABLE, off by default)
 - **Behavior**: In Disperse/Attack mode the two halves of an ally's attack test the line of sight in opposite directions:
   - `T_Ally` takes as its target the first shootable enemy in list order for which `CheckLineBetween(ally, enemy)` passes, and rolls `T_Chase`'s attack chance.
   - `T_AllyShoot` plays the fire sound, then returns without damage unless `CheckLineBetween(allytarget, ally)` passes.
@@ -267,4 +267,5 @@ Template:
   - `T_Ally` (2634:07b8) pushes the candidate, then the ally, before the call at 2634:0823: `CheckLineBetween(ally, candidate)`. CONFIRMED.
   - `T_AllyShoot` (2634:0214) pushes the ally (SI), then `allytarget` (DS:0xCDE5), before the call at 2634:028b: `CheckLineBetween(allytarget, ally)`. CONFIRMED.
   - OBCR's port matches. Traced in OBCR with the reporter's save; not observed in DOSBox-X.
-- **OBCR handling**: Preserved in Classic and Enhanced. A possible opt-in fix would test the same line in both places, so an ally picks only targets its shots can reach. Tests: `crates/obc-sim/src/allies.rs` `the_ally_targets_an_enemy_its_shot_cannot_reach` (the reporter's positions on a synthetic map) and `crates/obc-sim/tests/allies_endless_fire.rs` (the reporter's save, when present).
+- **OBCR handling**: Preserved by default, in Classic and Enhanced. The opt-in fix `K_009` (below) tests both lines when choosing, so an ally picks only targets its shots can reach. Tests of the original's behaviour: `crates/obc-sim/src/allies.rs` `the_ally_targets_an_enemy_its_shot_cannot_reach` (the reporter's positions on a synthetic map) and `crates/obc-sim/tests/allies_endless_fire.rs` (the reporter's save, when present).
+- **Fix (K_009)**: `T_Ally` takes a candidate only if `CheckLineBetween(target, ally)`, the line `T_AllyShoot` tests, passes as well as the original's `CheckLineBetween(ally, target)` (`allies::ally_line_to`). The line test draws no random number, so the RNG order is unchanged, and with the fix off nothing changes. Tests: `allies::tests::k009_allies_take_only_targets_their_shots_reach`, `allies_endless_fire::with_k009_allies_do_not_fire_at_a_saucer_they_cannot_reach` (with the fix, 2 shots at the saucer in 2,000 frames, and it is killed from where shots reach).

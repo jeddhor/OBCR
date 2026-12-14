@@ -66,3 +66,37 @@ fn allies_fire_for_ever_at_a_saucer_their_shots_cannot_reach() {
     assert!(shots > 100, "the allies keep firing at the saucer: {shots}");
     assert_eq!(w.obj(saucer).hitpoints, hp, "and never hurt it");
 }
+
+/// K-009's fix: the same save and mode, and the allies no longer lock on to
+/// the saucer they cannot hit.
+#[test]
+fn with_k009_allies_do_not_fire_at_a_saucer_they_cannot_reach() {
+    let Some(mut w) = reporter_save("i27/svgm0.obcr") else {
+        eprintln!("SKIPPED: the game data or the reporter's save is not present");
+        return;
+    };
+    let saucer = find(&w, class::SAUCER, 52, 44);
+    let hp = w.obj(saucer).hitpoints;
+    w.godmode = true;
+    w.allymode = obc_sim::allies::ALLYMODE_DISPERSE;
+    w.fixes.set(&obc_sim::fixes::K_009, true);
+    let mut shots = 0;
+    for _ in 0..2000 {
+        w.events.clear();
+        w.frame(&TicCmd::default(), 2);
+        let fired =
+            w.events.iter().filter(|e| matches!(e, SimEvent::SoundAt { id: 45..=47, .. })).count();
+        if fired > 0 && w.ally.allytarget == Some(saucer) {
+            shots += fired;
+        }
+    }
+    eprintln!(
+        "K-009 on: {shots} shots at the saucer, hit points {} -> {}",
+        hp,
+        w.obj(saucer).hitpoints
+    );
+    assert!(
+        shots <= 100 || w.obj(saucer).hitpoints != hp,
+        "no endless fire at an unhurt saucer: {shots} shots"
+    );
+}

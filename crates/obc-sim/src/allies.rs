@@ -515,7 +515,7 @@ fn t_ally(w: &mut World, id: ObjId) {
             continue;
         }
         // The line test runs before the shootable test: corpses cost a ray cast.
-        if check_line_between(w, id, o) && w.obj(o).flags & fl::SHOOTABLE != 0 {
+        if ally_line_to(w, id, o) && w.obj(o).flags & fl::SHOOTABLE != 0 {
             target = Some(o);
             break;
         }
@@ -791,6 +791,17 @@ fn walk(w: &mut World, id: ObjId, d: u16) -> bool {
 // ---------------------------------------------------------------------------
 // Line of sight: CheckLineBetween
 // ---------------------------------------------------------------------------
+
+/// `T_Ally`'s line test for a candidate target: `CheckLineBetween(ally,
+/// target)` (2634:0823). Quirk K-009: `T_AllyShoot` lands a shot only if the
+/// reversed line (target to ally, 2634:028b) is clear, and the asymmetric test
+/// can deny it when this one passes, so the ally fires for ever. With the fix
+/// on, a target must pass both, so an ally never picks one its shots cannot
+/// reach. A pure test: no random number is drawn either way.
+fn ally_line_to(w: &World, ally: ObjId, target: ObjId) -> bool {
+    check_line_between(w, ally, target)
+        && (!w.fixes.on(&crate::fixes::K_009) || check_line_between(w, target, ally))
+}
 
 /// Clear line between two actors.
 ///
@@ -1172,6 +1183,30 @@ mod tests {
         // Without the stray wall both pass: it is the reversed line's skew.
         w.tilemap[53 * MAPSIZE + 44] = 0;
         assert!(check_line_between(&w, saucer, ally));
+    }
+
+    /// K-009's fix: with it on, `T_Ally` takes only a target whose reversed
+    /// line (the one `T_AllyShoot` tests) is clear too; off, the original's
+    /// one-way test.
+    #[test]
+    fn k009_allies_take_only_targets_their_shots_reach() {
+        let mut w = World::new(
+            std::sync::Arc::new(crate::data::GameData::default()),
+            std::sync::Arc::new(obc_core::trig::Tables::build()),
+        );
+        w.tilemap[53 * MAPSIZE + 44] = 1;
+        let ally = w.player;
+        let saucer = w.get_new_actor().unwrap();
+        for (id, x, y) in [(ally, 0x0034_8000, 0x002D_B800), (saucer, 0x0034_8000, 0x002C_8000)] {
+            let o = w.obj_mut(id);
+            (o.x, o.y) = (x, y);
+            (o.tilex, o.tiley) = ((x >> 16) as u16, (y >> 16) as u16);
+        }
+        assert!(ally_line_to(&w, ally, saucer), "the original takes the unreachable target");
+        w.fixes.set(&crate::fixes::K_009, true);
+        assert!(!ally_line_to(&w, ally, saucer), "the fix refuses it");
+        w.tilemap[53 * MAPSIZE + 44] = 0;
+        assert!(ally_line_to(&w, ally, saucer), "a reachable target is still taken");
     }
 
     #[test]
