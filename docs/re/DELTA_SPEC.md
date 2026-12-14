@@ -247,3 +247,18 @@ Template:
   - `T_SwampChase` (2390:1b31): submerge with speed 0x600; attack with speed 0x100; else the movement loop `speed * tics`. CONFIRMED.
   - State table §8.12. OBCR's port matches step for step.
 - **OBCR handling**: Preserved in Classic and Enhanced. With the fix on, `FirstSighting` gives the swamp creature the speed its first sighting does (spawn speed 0x100 × 3 = 0x300) whatever it was, so after a dive it chases no faster than before it ever dived; its submerged movement, the first sighting, its attacks and the random numbers drawn are unchanged. Tests: `crates/obc-sim/tests/actors_ai.rs` `the_swamp_creature_moves_fast_after_resurfacing_as_in_the_original` (off) and `the_swamp_creature_stays_slow_after_resurfacing_with_k007` (on).
+
+### K-008 — Allies fire for ever at an enemy their shots cannot reach
+- **Class**: gameplay  **Status**: PRESERVED (proposed; an opt-in fix is the owner's decision)
+- **Behavior**: In Disperse/Attack mode the two halves of an ally's attack test the line of sight in opposite directions:
+  - `T_Ally` takes as its target the first shootable enemy in list order for which `CheckLineBetween(ally, enemy)` passes, and rolls `T_Chase`'s attack chance.
+  - `T_AllyShoot` plays the fire sound, then returns without damage unless `CheckLineBetween(allytarget, ally)` passes.
+  - `CheckLineBetween` is not symmetric: it takes the second actor's position as `x >> 8` but the first's as the low word of its `x`/`y`, the fraction inside its tile (ALLIES.md §4.3). Reversing the actors therefore traces a different, skewed ray.
+
+  When the forward ray is clear and the reversed one meets a wall, the ally keeps choosing that enemy and keeps firing, and no shot lands. The enemy is never hurt or woken. If neither moves, it goes on for ever. GitHub issue #28. In the reporter's floor-15 save, an ally one tile south of a motionless saucer (speed 0) at (52,44) fires at it 436 times in 6,000 frames: the reversed ray strays into column 53 and hits the wall at (53,44).
+- **Evidence**:
+  - `CheckLineBetween` (2634:0412): the second argument's `x`/`y` are read as longs and shifted right 8 (2634:041a–043d); the first's are read as the low word only (2634:0452–045e). CONFIRMED.
+  - `T_Ally` (2634:07b8) pushes the candidate, then the ally, before the call at 2634:0823: `CheckLineBetween(ally, candidate)`. CONFIRMED.
+  - `T_AllyShoot` (2634:0214) pushes the ally (SI), then `allytarget` (DS:0xCDE5), before the call at 2634:028b: `CheckLineBetween(allytarget, ally)`. CONFIRMED.
+  - OBCR's port matches. Traced in OBCR with the reporter's save; not observed in DOSBox-X.
+- **OBCR handling**: Preserved in Classic and Enhanced. A possible opt-in fix would test the same line in both places, so an ally picks only targets its shots can reach. Tests: `crates/obc-sim/src/allies.rs` `the_ally_targets_an_enemy_its_shot_cannot_reach` (the reporter's positions on a synthetic map) and `crates/obc-sim/tests/allies_endless_fire.rs` (the reporter's save, when present).
