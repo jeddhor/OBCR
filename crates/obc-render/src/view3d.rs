@@ -69,6 +69,10 @@ pub struct SpriteRef {
     pub rotate: u8,
     /// Facing angle in degrees (`dirangle[dir]`, or `angle` for grenades).
     pub facing: i32,
+    /// Drawn size in percent of the original (Enhanced HUMAN SCALE, issue
+    /// #29): the sprite shrinks about its bottom row, so it still stands on
+    /// the floor. 0 or 100 is the original size; Classic ignores it.
+    pub scale: u8,
 }
 
 /// The two-part player weapon.
@@ -170,8 +174,12 @@ struct Scaler {
 
 impl Scaler {
     fn build(height: i32, view_height: i32) -> Self {
+        Self::build_at(height, (view_height - height) / 2)
+    }
+
+    /// A scaler for `height` rows whose first row is at `toppix`.
+    fn build_at(height: i32, toppix: i32) -> Self {
         let step = (i64::from(height) << 16) / 64;
-        let toppix = (view_height - height) / 2;
         let mut fix: i64 = 0;
         let mut rows = [(0, 0); 64];
         let mut width = [0; 65];
@@ -245,6 +253,9 @@ enum Hit {
     },
 }
 
+/// Most see-through tiles drawn in one column in Enhanced (K-008 fixed).
+const MAX_SEE_THROUGH_LAYERS: usize = 8;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Pass {
     /// Visibility only.
@@ -293,6 +304,9 @@ pub struct View3D {
     maxscale: i32,
     wallheight: Vec<i32>,
     see_through: usize,
+    /// Enhanced pass C (quirk K-008 fixed): every see-through hit of each
+    /// column, nearest first, with the ray's x and y step.
+    layers: Vec<Vec<(Hit, i32, i32)>>,
     /// xBRZ factor of the textures this frame (1 = original texels).
     hires: usize,
     /// Tiles a ray passed through this frame.
@@ -315,6 +329,7 @@ impl View3D {
             maxscale: 0,
             wallheight: vec![0; cfg.width],
             see_through: 0,
+            layers: vec![Vec::new(); cfg.width],
             hires: 1,
             spotvis: vec![false; 4096],
         };
@@ -417,7 +432,11 @@ impl View3D {
         self.draw_sprites(fb, x0, y0, &vis, scene, tex);
         if self.see_through > 0 {
             self.trace_pass(fb, x0, y0, scene, tex, &ray, Pass::C);
-            self.draw_sprites(fb, x0, y0, &vis, scene, tex);
+            if classic {
+                self.draw_sprites(fb, x0, y0, &vis, scene, tex);
+            } else {
+                self.draw_see_through_layers(fb, x0, y0, &vis, scene, tex, &ray);
+            }
         }
         if let Some(w) = scene.weapon {
             self.draw_weapon(fb, x0, y0, w, tex);
@@ -573,7 +592,14 @@ impl View3D {
         }
         let mut post = Post { postx: 0, width: 0, page: 0, column: 0, lastside: -1, key: -1 };
         let ft = self.tables.finetangent.clone();
+        // Classic pass C ends a column at its first see-through tile, as the
+        // original does (quirk K-008). Enhanced collects every one and draws
+        // them afterwards, farthest first (`draw_see_through_layers`).
+        let collect = pass == Pass::C && !self.cfg.is_classic();
         for pixx in 0..self.w {
+            if collect {
+                self.layers[pixx].clear();
+            }
             let mut angle = midangle + self.pixelangle[pixx];
             if angle < 0 {
                 angle += FINEANGLES;
@@ -626,6 +652,13 @@ impl View3D {
                 match self.cell(scene, pass, cx, cy, along, step, vert, fromx, fromy) {
                     CellResult::Pass => {}
                     CellResult::Stop => break,
+                    CellResult::Hit(h) if collect => {
+                        let layer = &mut self.layers[pixx];
+                        layer.push((h, xs, ys));
+                        if layer.len() >= MAX_SEE_THROUGH_LAYERS {
+                            break;
+                        }
+                    }
                     CellResult::Hit(h) => {
                         hit = Some(h);
                         break;
@@ -642,7 +675,7 @@ impl View3D {
                     xint = xint.wrapping_add(xstep);
                 }
             }
-            if pass == Pass::A {
+            if pass == Pass::A || collect {
                 continue;
             }
             match hit {
@@ -656,6 +689,48 @@ impl View3D {
         }
         if pass != Pass::A && post.lastside != -1 {
             self.scale_post(fb, x0, y0, &post, tex, scene);
+        }
+    }
+
+    /// Enhanced only (quirk K-008 fixed, issue #27): draws the see-through
+    /// tiles `trace_pass` collected, layer by layer from the farthest, and
+    /// after each layer the sprites again. Every layer of a column paints
+    /// over the ones behind it, and a sprite between two see-through tiles
+    /// shows through the far one's open texels and behind the near one, as
+    /// the original layers its single see-through tile over the sprites.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_see_through_layers(
+        &mut self,
+        fb: &mut Framebuffer,
+        x0: i32,
+        y0: i32,
+        vis: &[(i32, i32, u16, u8)],
+        scene: &Scene,
+        tex: &dyn Textures,
+        ray: &Ray,
+    ) {
+        let depth = self.layers.iter().map(Vec::len).max().unwrap_or(0);
+        for level in (0..depth).rev() {
+            let mut post = Post { postx: 0, width: 0, page: 0, column: 0, lastside: -1, key: -1 };
+            for pixx in 0..self.w {
+                match self.layers[pixx].get(level).copied() {
+                    Some((h, xs, ys)) => {
+                        self.hit(fb, x0, y0, pixx, h, xs, ys, scene, ray, &mut post, tex);
+                    }
+                    // A column without this layer ends the post, so it never
+                    // stretches across the gap.
+                    None if post.lastside != -1 => {
+                        self.scale_post(fb, x0, y0, &post, tex, scene);
+                        post.lastside = -1;
+                        post.key = -1;
+                    }
+                    None => {}
+                }
+            }
+            if post.lastside != -1 {
+                self.scale_post(fb, x0, y0, &post, tex, scene);
+            }
+            self.draw_sprites(fb, x0, y0, vis, scene, tex);
         }
     }
 
@@ -1165,7 +1240,7 @@ impl View3D {
     }
 
     /// `DrawScaleds` list: visible statics and actors, sorted far to near.
-    fn visible_sprites(&self, scene: &Scene, ray: &Ray) -> Vec<(i32, i32, u16)> {
+    fn visible_sprites(&self, scene: &Scene, ray: &Ray) -> Vec<(i32, i32, u16, u8)> {
         let mut vis = Vec::new();
         for s in scene.sprites {
             if self.cfg.is_classic() && vis.len() >= MAXVISIBLE - 1 {
@@ -1214,7 +1289,9 @@ impl View3D {
             } else {
                 s.shape
             };
-            vis.push((viewx, height, shape));
+            // HUMAN SCALE is an Enhanced option; Classic stays pixel-exact.
+            let pct = if self.cfg.is_classic() || s.scale == 0 { 100 } else { s.scale.min(100) };
+            vis.push((viewx, height, shape, pct));
         }
         vis.sort_by_key(|v| v.1);
         vis
@@ -1232,12 +1309,13 @@ impl View3D {
         fb: &mut Framebuffer,
         x0: i32,
         y0: i32,
-        vis: &[(i32, i32, u16)],
+        vis: &[(i32, i32, u16, u8)],
         scene: &Scene,
         tex: &dyn Textures,
     ) {
-        for &(viewx, height, shape) in vis {
-            self.scale_shape(fb, x0, y0, viewx, shape, height, tex, self.shade_for(height, scene));
+        for &(viewx, height, shape, pct) in vis {
+            let shade = self.shade_for(height, scene);
+            self.scale_shape(fb, x0, y0, viewx, shape, height, pct, tex, shade);
         }
     }
 
@@ -1251,6 +1329,7 @@ impl View3D {
         xcenter: i32,
         shape: u16,
         height: i32,
+        pct: u8,
         tex: &dyn Textures,
         shade: u8,
     ) {
@@ -1259,7 +1338,19 @@ impl View3D {
         if scale == 0 || (self.cfg.is_classic() && scale > self.maxscale) {
             return;
         }
-        let sc = self.scaler(scale.min(self.maxscale));
+        let full = self.scaler(scale.min(self.maxscale));
+        // A smaller sprite (HUMAN SCALE) keeps the full one's bottom row, so
+        // it stands on the same floor; clipping against walls still uses
+        // the sprite's distance (`height`), which does not change.
+        let small;
+        let sc = if pct < 100 {
+            let (top, bottom) = (full.rows[0].0, full.rows[63].1);
+            let h = ((bottom - top) * i32::from(pct) / 100).max(1);
+            small = Scaler::build_at(h, bottom - h);
+            &small
+        } else {
+            full
+        };
         let vw = self.w as i32;
         if self.hires > 1
             && let Some(hi) = tex.sprite_hi(shape)
@@ -2031,6 +2122,92 @@ mod tests {
         }
     }
 
+    /// The view's centre pixel looking east along row 32 from `px`, with two
+    /// centre-plane see-through tiles at x 34 (page 9: open but for its outer
+    /// columns) and 38 (page 19: solid colour 60). The room's walls are
+    /// page 4 (flat 20).
+    fn see_through_centre(cfg: ViewConfig, px: i32) -> u8 {
+        let mut pages = vec![vec![20u8; 4096]; 32];
+        for c in 0..64 {
+            for r in 0..64 {
+                pages[9][c * 64 + r] = if (4..=59).contains(&c) { 0xFF } else { 50 };
+                pages[19][c * 64 + r] = 60;
+            }
+        }
+        let tex = ColumnTex { pages };
+        let table = build_shade_table(false);
+        let (mut tiles, mut info, plane0) = room();
+        for (x, t) in [(34usize, 10u8), (38, 20)] {
+            tiles[x * 64 + 32] = t;
+            info[32 * 64 + x] = 103;
+        }
+        let mut v = View3D::new(cfg);
+        let mut fb = Framebuffer::new(cfg.width, cfg.height());
+        let scene = Scene {
+            tiles: &tiles,
+            info: &info,
+            plane0: &plane0,
+            doors: &[],
+            pwall_pos: 0,
+            floor: FloorParams {
+                mode: 0,
+                cc: 81,
+                fc: 116,
+                rc: 46,
+                rlim: 33,
+                rf: 65,
+                fl: 78,
+                quad: 0x7600,
+                sets: [(81, 82); 10],
+            },
+            shade_table: &table,
+            shade_bias: 0,
+            player_x: px,
+            player_y: (32 << 16) + 0x8000,
+            player_angle: 0,
+            player_fine_angle: None,
+            sprites: &[],
+            weapon: None,
+            smooth_floors: false,
+        };
+        fb.begin_frame();
+        v.render(&mut fb, 0, 0, &scene, &tex);
+        fb.get(fb.width / 2, fb.height / 2)
+    }
+
+    /// Issue #27, quirk K-008: pass C draws only the nearest see-through
+    /// tile of each column and then ends the column (`1d2a:0500` and
+    /// `1d2a:0318` jump to `nextpix` at `1d2a:0399`; CONFIRMED). Looking
+    /// through one see-through tile at another, the far one is not drawn;
+    /// from inside the near tile's cell, the ray starts past it and the far
+    /// one is. Classic draws it as the original does.
+    #[test]
+    fn only_the_nearest_see_through_tile_is_drawn_as_in_the_original() {
+        let cfg = ViewConfig::classic(18);
+        // From behind the near tile: its transparent middle shows the room's
+        // far wall, not the far see-through tile.
+        let behind = see_through_centre(cfg, (32 << 16) + 0x8000);
+        // From inside the near tile's cell: the far tile is drawn.
+        let inside = see_through_centre(cfg, (34 << 16) + 0x8000);
+        assert!(behind <= 20, "behind: the far wall shows through ({behind})");
+        assert!(
+            inside > 20 && inside <= 60,
+            "inside: the far see-through tile is drawn ({inside})"
+        );
+    }
+
+    /// Issue #27, K-008 fixed in Enhanced: every see-through tile of a
+    /// column is drawn, so the far one shows through the near one's open
+    /// middle wherever the player stands.
+    #[test]
+    fn enhanced_draws_every_see_through_tile_of_a_column() {
+        let cfg = ViewConfig { viewsize: 18, k: 3, width: 1200 };
+        for px in [(32 << 16) + 0x8000, (34 << 16) + 0x8000] {
+            let c = see_through_centre(cfg, px);
+            assert!(c > 20 && c <= 60, "from x {:#x}: the far see-through tile is drawn ({c})", px);
+        }
+    }
+
     /// Issue #17: a push wall that starts moving (`pwall_pos` 0) looks
     /// exactly like the wall it was, on east, west, north and south faces,
     /// as `HitVertPWall`/`HitHorizPWall` draw it.
@@ -2093,6 +2270,103 @@ mod tests {
             assert!(row(&still).iter().any(|&p| p > 40), "angle {angle}: the block is in view");
             assert_eq!(row(&still), row(&moving), "angle {angle}: the texture runs the same way");
         }
+    }
+
+    /// A sprite that fills its whole 64x64 square with colour 7 (full-bright,
+    /// never shaded), on flat walls of colour 20.
+    struct BlockSprite {
+        wall: Vec<u8>,
+        shape: Shape,
+    }
+
+    impl Textures for BlockSprite {
+        fn wall(&self, _: u16) -> Option<&[u8]> {
+            Some(&self.wall)
+        }
+        fn sprite(&self, index: u16) -> Option<&Shape> {
+            (index == 1).then_some(&self.shape)
+        }
+    }
+
+    /// The rows and columns where colour 7 (the sprite) was drawn.
+    fn sprite_box(fb: &Framebuffer) -> Option<(usize, usize, usize, usize)> {
+        let mut b: Option<(usize, usize, usize, usize)> = None;
+        for y in 0..fb.height {
+            for x in 0..fb.width {
+                if fb.get(x, y) == 7 {
+                    let (x0, y0, x1, y1) = b.unwrap_or((x, y, x, y));
+                    b = Some((x0.min(x), y0.min(y), x1.max(x), y1.max(y)));
+                }
+            }
+        }
+        b
+    }
+
+    /// Issue #29: HUMAN SCALE draws a sprite smaller about its bottom row in
+    /// Enhanced, so it still stands on the floor; Classic ignores it.
+    #[test]
+    fn human_scale_shrinks_a_sprite_onto_the_floor_in_enhanced_only() {
+        let tex = BlockSprite {
+            wall: vec![20u8; 4096],
+            shape: Shape::from_indexed(&vec![7u8; 4096], 0xFF),
+        };
+        let table = build_shade_table(false);
+        let frame = |cfg: ViewConfig, scale: u8| {
+            let (tiles, info, plane0) = room();
+            let sprite = SpriteRef {
+                x: (35 << 16) + 0x8000,
+                y: (32 << 16) + 0x8000,
+                tile_x: 35,
+                tile_y: 32,
+                shape: 1,
+                is_static: false,
+                rotate: 0,
+                facing: 0,
+                scale,
+            };
+            let mut v = View3D::new(cfg);
+            let mut fb = Framebuffer::new(cfg.width, cfg.height());
+            let scene = Scene {
+                tiles: &tiles,
+                info: &info,
+                plane0: &plane0,
+                doors: &[],
+                pwall_pos: 0,
+                floor: FloorParams {
+                    mode: 0,
+                    cc: 81,
+                    fc: 116,
+                    rc: 46,
+                    rlim: 33,
+                    rf: 65,
+                    fl: 78,
+                    quad: 0x7600,
+                    sets: [(81, 82); 10],
+                },
+                shade_table: &table,
+                shade_bias: 0,
+                player_x: (32 << 16) + 0x8000,
+                player_y: (32 << 16) + 0x8000,
+                player_angle: 0,
+                player_fine_angle: None,
+                sprites: std::slice::from_ref(&sprite),
+                weapon: None,
+                smooth_floors: false,
+            };
+            fb.begin_frame();
+            v.render(&mut fb, 0, 0, &scene, &tex);
+            sprite_box(&fb).expect("the sprite is drawn")
+        };
+        let enhanced = ViewConfig { viewsize: 18, k: 3, width: 1200 };
+        let (full, small) = (frame(enhanced, 100), frame(enhanced, 80));
+        let (fh, sh) = (full.3 - full.1 + 1, small.3 - small.1 + 1);
+        let (fw, sw) = (full.2 - full.0 + 1, small.2 - small.0 + 1);
+        assert_eq!(full.3, small.3, "the bottom row stays on the floor");
+        assert!((sh * 100).abs_diff(fh * 80) <= 100 * 2, "height {sh} of {fh}");
+        assert!((sw * 100).abs_diff(fw * 80) <= 100 * 3, "width {sw} of {fw}");
+        assert_eq!(frame(enhanced, 0), full, "0 means the original size");
+        let classic = ViewConfig::classic(18);
+        assert_eq!(frame(classic, 80), frame(classic, 100), "Classic ignores it");
     }
 
     /// Lower-half pixels left with the background's floor colours (115–127).

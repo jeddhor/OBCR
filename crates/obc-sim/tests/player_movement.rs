@@ -256,7 +256,7 @@ fn use_opens_and_closes_doors_on_the_edge() {
     frame(&mut w, &use_cmd);
     frame(&mut w, &use_cmd);
     assert_eq!(w.doors[0].action, DoorAction::Opening);
-    // 64 tics later the door is open and passable.
+    // 32 tics later the door is open and passable.
     for _ in 0..70 {
         frame(&mut w, &cmd());
     }
@@ -265,6 +265,86 @@ fn use_opens_and_closes_doors_on_the_edge() {
     // Press again: OperateDoor closes an open door.
     frame(&mut w, &use_cmd);
     assert_eq!(w.doors[0].action, DoorAction::Closing);
+}
+
+/// Doors move `tics << 11` per frame, twice Wolf3D's speed: 32 tics from
+/// shut to open and back (`DoorOpening` 2281:0a14, `DoorClosing` 2281:0b12).
+#[test]
+fn doors_open_and_close_at_the_originals_speed() {
+    let mut w = door_world();
+    start(&mut w, 1, 12, 12, 1);
+    w.open_door(0);
+    let mut tics = 0;
+    while w.doors[0].action != DoorAction::Open {
+        w.move_doors();
+        tics += 1;
+        assert!(tics < 100);
+    }
+    assert_eq!(tics, 32, "opening");
+    w.close_door(0);
+    assert_eq!(w.doors[0].action, DoorAction::Closing);
+    let mut tics = 0;
+    while w.doors[0].action != DoorAction::Closed {
+        w.move_doors();
+        tics += 1;
+        assert!(tics < 100);
+    }
+    assert_eq!(tics, 32, "closing");
+}
+
+/// Issue #25: wherever the player stands around an open doorway, using the
+/// door and then walking never leaves the player unable to move. `CloseDoor`
+/// (2281:0528) refuses while the player's box reaches into the doorway along
+/// its axis, exactly as Wolf3D's, and the side walls rule out the rest.
+#[test]
+fn closing_a_door_never_traps_the_player() {
+    let mut tried = 0;
+    for angle in [0i16, 180] {
+        for sx in 0..48 {
+            for sy in 0..8 {
+                let mut w = door_world();
+                start(&mut w, 1, 14, 12, 1);
+                w.open_door(0);
+                for _ in 0..40 {
+                    w.move_doors();
+                }
+                let x = (13 << 16) + sx * 0x1000 + 0x800;
+                let y = (12 << 16) + sy * 0x2000 + 0x1000;
+                let (xl, xh) = ((x - PLAYERSIZE) >> 16, (x + PLAYERSIZE) >> 16);
+                let (yl, yh) = ((y - PLAYERSIZE) >> 16, (y + PLAYERSIZE) >> 16);
+                let legal = (xl..=xh).all(|tx| (yl..=yh).all(|ty| w.actorat(tx, ty).is_empty()));
+                if !legal {
+                    continue;
+                }
+                tried += 1;
+                let p = w.player;
+                let o = w.obj_mut(p);
+                (o.x, o.y, o.angle) = (x, y, angle);
+                (o.tilex, o.tiley) = ((x >> 16) as u16, (y >> 16) as u16);
+                frame(&mut w, &with_button(cmd(), bt::USE));
+                for _ in 0..40 {
+                    frame(&mut w, &cmd());
+                }
+                let before = (w.plr().x, w.plr().y);
+                let mut moved = false;
+                for (controly, strafe) in [(-100i16, 0i16), (100, 0), (0, -1), (0, 1)] {
+                    let mut c = cmd();
+                    c.controly = controly;
+                    c.strafe = strafe;
+                    for _ in 0..4 {
+                        frame(&mut w, &c);
+                    }
+                    moved |= (w.plr().x, w.plr().y) != before;
+                }
+                assert!(
+                    moved,
+                    "trapped at ({x:#x}, {y:#x}) facing {angle}: {:?}",
+                    w.doors[0].action
+                );
+            }
+        }
+    }
+    assert!(tried > 100, "the sweep reached the doorway ({tried} positions)");
 }
 
 #[test]

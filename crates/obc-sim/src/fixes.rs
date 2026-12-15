@@ -97,21 +97,42 @@ pub const K_003: Fix =
 pub const K_007: Fix =
     Fix { number: 7, label: "SLOW SWAMP CREATURES", about: "NO RACING ABOUT AFTER RESURFACING" };
 
+/// K-009: an ally chooses a target with `CheckLineBetween(ally, enemy)` but
+/// its shot lands only if `CheckLineBetween(enemy, ally)` passes, and the test
+/// is not symmetric, so it can fire for ever at an enemy it cannot hit
+/// (docs/re/DELTA_SPEC.md; GitHub issue #28). The fix makes it choose only
+/// targets that pass both.
+pub const K_009: Fix = Fix {
+    number: 9,
+    label: "ALLIES AIM ONLY AT REACHABLE",
+    about: "NO ENDLESS FIRE AT TARGETS THEIR SHOTS CANNOT HIT",
+};
+
+/// K-010: turning the lights off changes nothing but the picture
+/// (docs/re/GAMEFLOW.md §3). OBCR's optional addition (GitHub issue #31):
+/// with the lights off, ordinary soldiers hit a quarter less often and move
+/// at half speed (`actors::darkness_hinders`).
+pub const K_010: Fix = Fix {
+    number: 10,
+    label: "DARKNESS HIDES YOU",
+    about: "LIGHTS OFF: SOLDIERS AIM WORSE AND MOVE SLOWER",
+};
+
 /// Every fix, in menu order.
-pub const ALL: &[&Fix] = &[&K_001, &K_002, &K_003, &K_004, &K_007];
+pub const ALL: &[&Fix] = &[&K_001, &K_002, &K_003, &K_004, &K_007, &K_009, &K_010];
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const T: Fix = Fix { number: 9, label: "TEST", about: "TEST" };
+    const T: Fix = Fix { number: 60, label: "TEST", about: "TEST" };
 
     #[test]
     fn bits_follow_quirk_numbers() {
         let mut f = Fixes::ORIGINAL;
         assert!(!f.on(&T));
         f.set(&T, true);
-        assert_eq!((f.0, T.id()), (1 << 9, "K-009".to_owned()));
+        assert_eq!((f.0, T.id()), (1 << 60, "K-060".to_owned()));
         f.set(&T, false);
         assert_eq!(f, Fixes::ORIGINAL);
     }

@@ -185,6 +185,8 @@ Copies 768 bytes into the working palette `gamepal` at 3A9B:0000 (file 0x2DDB0),
 - **The generators-off flag (DS:0x3268)** is read only by `A_DebugSparkle` (`2390:1274`). That function acts only when DS:0x3308 is also set, and DS:0x3308 is set only by the floppy release's Alt+T debug key (`30d6:05c4`). The CD release removes both the key and the flag.
 - **Enemy sight and hearing are unaffected.** `SightPlayer`, `CheckSight`, `CheckLine` and the attack code read neither variable: enemies see and hear the player the same with the lights off.
 
+OBCR adds an optional rule that is not in the original: GAMEPLAY FIXES > K-010 DARKNESS HIDES YOU (GitHub issue #31; DELTA_SPEC K-010). With it on and the lights off, ordinary soldiers aim a quarter worse and move at half speed. Off by default.
+
 ## 4. Control panel
 
 ### 4.1 Entry: `US_ControlPanel(scancode)` (ghidra 1618:061a) — LIKELY

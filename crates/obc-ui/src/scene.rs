@@ -12,6 +12,9 @@ pub type PrevPositions = [Option<(i32, i32)>];
 pub struct SceneBuffers {
     pub doors: Vec<DoorView>,
     pub sprites: Vec<SpriteRef>,
+    /// Enhanced HUMAN SCALE (issue #29): the drawn size, in percent, of
+    /// allies, soldiers and black suits; 0 or 100 is the original's.
+    pub human_scale: u8,
 }
 
 impl SceneBuffers {
@@ -36,6 +39,7 @@ impl SceneBuffers {
                 is_static: true,
                 rotate: 0,
                 facing: 0,
+                scale: 100,
             });
         }
         let mut cur = w.plr().next;
@@ -70,8 +74,35 @@ impl SceneBuffers {
                 is_static: false,
                 rotate: st.rotate as u8,
                 facing,
+                scale: if is_human(o.obclass) { self.human_scale } else { 100 },
             });
         }
+    }
+}
+
+/// The classes HUMAN SCALE shrinks (issue #29): allies, the soldier
+/// ("Terrorist 1") with his disguised variants on a stool, crouching, on a
+/// toilet and playing dead, and the black suit ("Terrorist 2"). Their
+/// corpses keep their class, so they shrink too. Bosses and sub-bosses,
+/// rats, the saucer, the swamp creature and effects keep their size.
+pub fn is_human(obclass: u16) -> bool {
+    matches!(
+        obclass,
+        class::ALLY
+            | class::SOLDIER
+            | class::STOOL
+            | class::CROUCH
+            | class::TOILET
+            | class::PRONE
+            | class::BLACK_SUIT
+    )
+}
+
+/// The percentage HUMAN SCALE draws at, from its setting ("original" or "80").
+pub fn human_scale_percent(setting: &str) -> u8 {
+    match setting {
+        "80" => 80,
+        _ => 100,
     }
 }
 
@@ -111,4 +142,47 @@ pub fn weapon_view(w: &World) -> Option<WeaponView> {
     let frame = if idle { BOBFRAME[b] } else { g.weaponframe.max(0) as u16 };
     let i = g.weapon as usize;
     Some(WeaponView { left: WEAPON_LEFT[i] + frame, right: WEAPON_RIGHT[i] + frame, bob: BOBX[b] })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Issue #29: allies, soldiers (with their disguises) and black suits
+    /// shrink; bosses, sub-bosses, rats, the saucer, the swamp creature and
+    /// effects do not.
+    #[test]
+    fn human_scale_covers_allies_and_terrorists_only() {
+        for c in [
+            class::ALLY,
+            class::SOLDIER,
+            class::STOOL,
+            class::CROUCH,
+            class::TOILET,
+            class::PRONE,
+            class::BLACK_SUIT,
+        ] {
+            assert!(is_human(c), "class {c}");
+        }
+        for c in [
+            class::PLAYER,
+            class::RAT,
+            class::GIANT_RAT,
+            class::SAUCER,
+            class::BOSS,
+            class::GUNNER,
+            class::RED_VEST,
+            class::RED_GIANT,
+            class::FAT_MAN,
+            class::MANHOLE,
+            class::SWAMP,
+            class::FLAME,
+            class::GRENADE,
+            class::FIRE,
+            class::EXPLOSION,
+        ] {
+            assert!(!is_human(c), "class {c}");
+        }
+        assert_eq!((human_scale_percent("80"), human_scale_percent("original")), (80, 100));
+    }
 }

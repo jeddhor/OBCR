@@ -53,6 +53,7 @@ Some options apply only in **Enhanced** mode. **Classic** always shows the origi
 |---|---|---|
 | **TEXTURES** | SHARP PIXELS, XBRZ 2X to XBRZ 6X (**4X**) | Enhanced: SHARP PIXELS draws the original texels, blocky as in DOS (with FLOORS SMOOTH, floors stay steady and sharp). XBRZ upscales walls, doors, floors, ceilings, enemies, items and the hand weapon with xBRZ, which rounds off blocky texels while keeping edges sharp. The upscaling works on palette indices, so shading, damage and bonus flashes, fades and the generators-off darkness still work as in the original. Textures are built when first needed, about 0.2 MB each at 4X and 0.4 MB at 6X. |
 | **FLOORS** | **SMOOTH**, ORIGINAL | Enhanced: SMOOTH draws floors and ceilings in true perspective, continuous across tiles, with the light fading smoothly with distance. ORIGINAL keeps the original's look: each tile drawn separately, the texture pasted flat on screen, a grout line between tiles and one brightness per tile. |
+| **HUMAN SCALE** | **ORIGINAL**, 80% | Enhanced: 80% draws allies, soldiers (with their disguises on a stool, crouching, on a toilet and playing dead) and men in black suits at 80% of the original size, still standing on the floor, so they no longer tower over you. Bosses, rats, the saucer and the swamp creatures keep their size. Drawing only: aiming and being hit are unchanged. |
 | **XBRZ MENUS** | **ON**, OFF | Enhanced: upscales the menus, the title and story pictures, the animated sequences and movies, and the help and score pages, at the resolution multiple (up to 6X). |
 | **XBRZ STATUS BAR** | ON, **OFF** | Enhanced: upscales the in-game status bar and overlays too. Off by default: xBRZ distorts its small lettering. |
 
@@ -139,6 +140,8 @@ OPTIONS > **GAMEPLAY FIXES** lists fixes for bugs of the original game. Each is 
 | **K-003 KEEP WEAPON ON PICKUP** | Picking up a weapon switches to it whenever it is at least as good as your best, even one you already have. | Only a weapon you did not have switches; the others give ammunition. |
 | **K-004 SEE THROUGH OPEN DOOR WALLS** | An opened door-look wall still stops shots, flames, grenades and the enemies' sight and shots, until you stand in the doorway. | Shots, projectiles and sight pass any opened animated wall, yours and the enemies' alike. |
 | **K-007 SLOW SWAMP CREATURES** | A swamp creature that dives and resurfaces chases at three times the dive's speed, darting about at twelve times its normal speed until it attacks. | It resurfaces at the speed of its first sighting, as before it ever dived. |
+| **K-009 ALLIES AIM ONLY AT REACHABLE** | An ally picks a target its line of sight reaches, but its shot only lands if the line back from the target is clear too, and the two can differ: it may fire for ever at an enemy it never hits. | Allies pick only targets their shots can reach. |
+| **K-010 DARKNESS HIDES YOU** | Turning the lights off (or a tremor's blackout) only darkens the picture. | OBCR's own addition: with the lights off, ordinary soldiers hit a quarter less often and move at half speed. Rats, saucer drones, swamp creatures, the boss and the sub-bosses (gunner, red-vest brute, red giant, sewer fat man) are unaffected. |
 
 ---
 
@@ -230,6 +233,7 @@ xbrz = 4                 # TEXTURES: 0 (original) or 2..6
 xbrz_menus = true
 xbrz_hud = false
 smooth_floors = true     # FLOORS
+human_scale = "original" # HUMAN SCALE: "original", "80" (Enhanced only)
 sensor_dead = "original" # SENSOR: DEAD: "original", "dimmed", "grey", "hidden"
 sensor_asleep = "original" # SENSOR: ASLEEP: "original", "shown"
 window_width = 1280      # remembered window size

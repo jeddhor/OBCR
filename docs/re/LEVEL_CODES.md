@@ -139,6 +139,8 @@ Texture appearance (from the page export, HYPOTHESIS): 113 → page 112 a ladder
 ### 3.4 Doors (130–137)
 
 - `SpawnDoor(x, y, vertical, lock)` (`2281:0437`), CONFIRMED: MAXDOORS 64 (`Quit(606)`), `doorobjlist` at `DS:0x7BAA`, **10-byte records** `{u8 tilex, u8 tiley, u16 vertical, u8 lock, pad, u16 action, u16 ticcount}`, `action = dr_closed (1)`, `tilemap = actorat = doornum | 0x80`, and the plane-0 cell copies the area code from the west (vertical) or north (horizontal) neighbour, as Wolf3D.
+- **Speed.** `DoorOpening` and `DoorClosing` move a door by `tics << 11` per frame (`SHL AX,0xb` at `2281:0a14` and `2281:0b12`), twice Wolf3D's `tics << 10`: 32 tics from shut to open and back. CONFIRMED (GitHub issue #25; OBCR used Wolf3D's rate until M22).
+- **Closing never traps the player** (GitHub issue #25, CONFIRMED by reading): `CloseDoor` (`2281:0528`) refuses while anything is in `actorat` at the doorway, while the player stands in it, and while the player's or a neighbouring actor's ±MINDIST (0x5800) box reaches into it along the door's axis, exactly as Wolf3D's `CloseDoor`. `DoorClosing` (`2281:0a95`) reopens when `actorat` at the doorway is no longer the door's mark or the player is in it, as Wolf3D. PLAYERSIZE in `TryMove` is the same 0x5800 (PLAYER.md §3.5), and all 220 doors in the 60 map slots have walls on both sides, so no position is both reachable and inside a closed door's cell. OBCR matches; a sweep test (`closing_a_door_never_traps_the_player`) pins it.
 - **Locks are cosmetic.** `OperateDoor` (`2281:07f3`) switches only on `action` (table `2281:0829`: open/opening → CloseDoor `2281:0528`, closed/closing → OpenDoor `2281:04f0`); Wolf3D's `gamestate.keys` test (`WL_ACT1.C:505`) is absent. CONFIRMED.
 - Door page by lock (`HitHorizDoor` `1b4a:0848`, table `1b4a:0895`; `HitVertDoor` table `1b4a:09e7`; both orientations use the same page): with `DOORWALL = PMSpriteStart − 8 = 128` (`DS:0xCA64` is `PMSpriteStart`, used as such by `ScaleShape` `1d8b:0715`; value 136 from GFXTILES):
 
@@ -417,6 +419,13 @@ The visual readings in the last column are HYPOTHESIS; the code behaviour is as 
   - The vacated cells' plane 0 becomes `area + 140`, which the floor renderer reads as floor code `area − 4` (RENDERER.md §3.2): they can show a different floor and ceiling from their neighbours. CONFIRMED (code); visible in issue #3's screenshots.
   - Maps use rows and columns of push walls as partitions between open rooms (map 8: x = 12, y = 2–4; (13, 6), (14, 6) between a room and a hall), so a pushed wall can come to rest as a free-standing block. Original behaviour, not a port bug (issue #3).
 - Push walls are immune to explosions (§4.8).
+- **Floor 14 (slot 13): the two-cell rule seals a ThermoSensor.** GitHub issue #26.
+  - **The layout.** The wall row y = 7 (code 22) between two corridors has two push walls side by side, at (59,7) and (60,7). Behind them lies a closed corridor y = 6, x 54–60. A two-cell alcove runs north from it at x = 59 (y 3–4), with a Map ThermoSensor (plane 1 = 85) at (59,3).
+  - **Pushing (59,7) north from (59,8)** moves the wall to (59,5), the mouth of the alcove, where it rests without a marker. The sensor is shut in for good.
+  - **Pushing (60,7) north** stops after one cell at (60,6), because (60,5) is solid. That leaves a dead-end pocket: (59,7) cannot be pushed west either, since (58,7) is solid.
+  - **Floppy release:** push walls are immune to explosions, so the sensor is unreachable whichever wall is pushed. This is an oversight in the original map. CONFIRMED from the map data and the push rules above; the MAPTEMP data are the same in both releases (CD_RELEASE.md §1).
+  - **CD release:** a grenade destroys a push wall that still carries its 98 marker (CD_RELEASE.md §3.6). Blowing up (59,7) instead of pushing it opens the corridor with the alcove free. A wall that has been pushed rests without a marker and survives grenades.
+  - OBCR's push walls follow these rules. A beta-7 save of the reporter's (CD) shows exactly the original's outcome: tile 22 at (59,5), no marker, and the alcove (59,3)–(59,4) closed behind it.
 
 ### 4.8 Explosions and wall attributes (89, 98, 125)
 

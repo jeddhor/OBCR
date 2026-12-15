@@ -2,6 +2,32 @@
 
 All notable changes to OBCR. Versions follow [Semantic Versioning](https://semver.org).
 
+## 1.0.0-beta.8 — 2026-12-14 (pre-release)
+
+The eighth beta: fixes and additions for issues #24–#31, including the original's door speed and three new options. The findings: [docs/ISSUES_M22.md](docs/ISSUES_M22.md).
+
+### Installers
+
+- **Windows** (Windows 10 or 11): `OBCR-Setup-1.0.0-beta.8-windows-x64.exe`. **Linux** (x86-64, glibc 2.35 or newer, such as Ubuntu 22.04+): `OBCR-Setup-1.0.0-beta.8-linux-x86_64` (make it executable and run it).
+- Running Setup over an earlier beta updates the installation; settings, saved games and high scores are kept.
+- Built by GitHub Actions from the tagged source. `SHA256SUMS.txt` lists the files' checksums. They are not code-signed: Windows SmartScreen warns on first run (*More info* > *Run anyway*).
+
+### Changes
+
+- **Doors** (#25) open and close at the original's speed: twice as fast as before, so a closing door no longer blocks the doorway for twice as long.
+- **GAMEPLAY FIXES** (#30) fits as many fixes as the font allows and scrolls the rest.
+- **See-through walls** (#27): in Enhanced display, a door or window seen through another (an open doorway) is now drawn. The original draws only the nearest one; Classic keeps that.
+- **K-009 ALLIES AIM ONLY AT REACHABLE** (#28), a new gameplay fix: in the original an ally can pick an enemy its shots never reach and fire at it for ever.
+- **K-010 DARKNESS HIDES YOU** (#31), a new option among the gameplay fixes: with the lights off, ordinary soldiers aim worse and move at half speed. Rats, drones, swamp creatures and the bosses are unaffected. Off by default; the original's light switch only changes the picture.
+- **HUMAN SCALE** (#29), a new Enhanced display option: allies, soldiers and the men in black suits drawn at 80% of their original size, still standing on the floor.
+- The game guide explains the cheats more clearly (#24).
+
+### Known limitations
+
+- Behaviour follows the disassembly of the original; it has not yet been checked frame by frame against the original running in DOSBox-X.
+- Saved games are tied to the release they were made with: floppy saves do not load with CD files, and the other way round.
+- Multiplayer has been tested on one machine (several game processes), not yet across a real network.
+
 ## 1.0.0-beta.7 — 2026-11-28 (pre-release)
 
 The seventh beta: fixes and additions for issues #18–#23, including a separate quicksave with a quickload key. The findings: [docs/ISSUES_M21.md](docs/ISSUES_M21.md).

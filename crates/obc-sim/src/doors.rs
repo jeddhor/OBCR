@@ -1,7 +1,12 @@
 //! Doors and area connectivity (`WOLFSRC/WL_ACT1.C`; OBC `SpawnDoor`
 //! ghidra 2281:0437, `OperateDoor` 2281:07f3).
-//! DELTA-UNCHECKED: door kinds and locks per docs/re/LEVEL_CODES.md; the
-//! door sound is checked (`sounds`).
+//! Checked against `COUNT.EXE` (issue #25, CONFIRMED): `CloseDoor`
+//! (2281:0528) refuses exactly as Wolf3D's, `OperateDoor` (2281:07f3)
+//! dispatches as Wolf3D's, `DoorClosing` (2281:0a95) reopens as Wolf3D's;
+//! doors move twice Wolf3D's speed ([`DOOR_SPEED_SHIFT`]); the door sound is
+//! checked (`sounds`). DELTA-UNCHECKED: `DoorOpening`/`DoorClosing` take a
+//! door's areas from the cell two away when the neighbour is not a floor code
+//! (2281:0968, 2281:0c29); this port uses the neighbours only.
 
 use crate::world::{AREATILE, DoorAction, NUMAREAS, Occ, World};
 
@@ -9,6 +14,10 @@ use crate::world::{AREATILE, DoorAction, NUMAREAS, Occ, World};
 pub const OPENTICS: i16 = 300;
 /// `MAXDOORS`.
 pub const MAXDOORS: usize = 64;
+/// A door moves `tics << 11` of its 0xFFFF travel per frame, opening and
+/// closing (`DoorOpening` 2281:0a14, `DoorClosing` 2281:0b12; Wolf3D: 10):
+/// 32 tics from shut to open. CONFIRMED.
+pub const DOOR_SPEED_SHIFT: u32 = 11;
 
 impl World {
     /// `ConnectAreas`: flood `areabyplayer` from the player's area through open doors.
@@ -132,7 +141,9 @@ impl World {
                 }
             }
         }
-        position += i32::from(self.tics) << 10;
+        // OBC moves doors twice as fast as Wolf3D (`tics << 10`):
+        // `SHL AX,0xb` at 2281:0a14. CONFIRMED (issue #25).
+        position += i32::from(self.tics) << DOOR_SPEED_SHIFT;
         if position >= 0xFFFF {
             position = 0xFFFF;
             let d = &mut self.doors[door];
@@ -154,7 +165,8 @@ impl World {
             self.open_door(door);
             return;
         }
-        let mut position = i32::from(d.position) - (i32::from(self.tics) << 10);
+        // `SHL AX,0xb` at 2281:0b12, as for opening. CONFIRMED.
+        let mut position = i32::from(d.position) - (i32::from(self.tics) << DOOR_SPEED_SHIFT);
         if position <= 0 {
             position = 0;
             self.doors[door].action = DoorAction::Closed;

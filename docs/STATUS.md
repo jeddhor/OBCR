@@ -84,6 +84,7 @@ Append one line per completed task or notable event: `YYYY-MM-DD — <task> — 
 - 2026-11-20 — M20 — Version 1.0.0-beta.6 published as a GitHub pre-release; the released Windows installer installed unattended, OBCEdit's self-test passed, the installed obcr rendered a floor, and the uninstall removed everything. Issues #16 and #17 answered and closed; #9 answered (already closed). No open issues.
 - 2026-11-28 — M21 — GitHub issues #18–#23 (docs/ISSUES_M21.md): #21 SENSOR: DEAD counts fire kills (`FL_NONMARK`); #22 K-004 covers projectiles (`ProjectileTryMove` 2390:0006); #18 answered (the lights only change the palette; GAMEFLOW §3); #19 the original's (K-007), opt-in fix SLOW SWAMP CREATURES; #20 the original's (K-006), display option SENSOR: ASLEEP; #23 QUICK SAVE option and QUICK LOAD (F7).
 - 2026-11-28 — M21 — Version 1.0.0-beta.7 published as a GitHub pre-release; the released Windows installer installed unattended, OBCEdit's self-test passed, the installed obcr rendered a floor, and the uninstall removed everything. Issues #18–#23 answered and closed. No open issues.
+- 2026-12-14 — M22 — GitHub issues #24–#31 (docs/ISSUES_M22.md): door speed `tics << 11` (#25); GAMEPLAY FIXES rows from the font (#30); see-through layers in Enhanced (K-008, #27); K-009 ALLIES AIM ONLY AT REACHABLE (#28); K-010 DARKNESS HIDES YOU (#31); HUMAN SCALE (#29); #24 and #26 answered (the original's behaviour).
 
 ## Known gaps (first episode)
 
